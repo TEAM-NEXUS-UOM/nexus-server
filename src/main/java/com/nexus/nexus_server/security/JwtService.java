@@ -31,7 +31,6 @@ public class JwtService {
 
         this.jwtExpiration = jwtExpiration;
     }
-
     // Generate JWT token
     public String generateToken(CustomUserDetails userDetails) {
 

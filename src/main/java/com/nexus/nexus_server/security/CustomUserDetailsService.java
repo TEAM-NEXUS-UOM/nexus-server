@@ -31,7 +31,6 @@ public class CustomUserDetailsService implements UserDetailsService {
                                 "User not found with email: " + normalizedEmail
                         )
                 );
-
         return new CustomUserDetails(user);
     }
 }

@@ -11,9 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 public class CustomUserDetails implements UserDetails {
-
     private final AppUser user;
-
     public CustomUserDetails(AppUser user) {
         this.user = user;
     }
@@ -56,15 +54,12 @@ public class CustomUserDetails implements UserDetails {
         return user.getAccountStatus() ==
                 com.nexus.nexus_server.common.enums.AccountStatus.ACTIVE;
     }
-
     public UUID getUserId() {
         return user.getUserId();
     }
-
     public String getFullName() {
         return user.getFullName();
     }
-
     public AppUser getUser() {
         return user;
     }
