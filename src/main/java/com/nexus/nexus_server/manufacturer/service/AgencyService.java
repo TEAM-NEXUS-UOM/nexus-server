@@ -51,6 +51,7 @@ public class AgencyService {
     }
 
     public List<Agency> getActiveAgencies(){
+
         return agencyRepository.findByActiveTrue();
     }
 }
