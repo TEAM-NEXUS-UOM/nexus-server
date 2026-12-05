@@ -1,0 +1,38 @@
+-- =============================================================================
+--  Dev seed: AGENT / FIELD
+--  Owner: Eranjana
+--
+--  Tables owned:
+--    operational_area, retail_outlet
+--    agent_area_assignment, agent_day_shift
+--    next_order, next_order_item
+--    retail_shop_proposal
+--    notification
+--
+--  Can use: 10_core, 20_manufacturer, 30_warehouse
+--  Madusha's trips need these outlets and next orders, so this file runs before 50_agency.
+--  proof_of_delivery, delivery_issue, trip_report, location_log, outlet_return
+--  go in R__dev_seed_70_agent_delivery.sql (they need trips from 50_agency)
+--
+--  UUID prefix: 40000000-0000-0000-0000-000000000xxx
+--
+--  Core IDs (R__dev_seed_10_core.sql, Sajan) - reference these, never re-insert:
+--    super admin           00000000-0000-0000-0000-000000000001
+--    manufacturing admin   00000000-0000-0000-0000-000000000002
+--    warehouse admin       00000000-0000-0000-0000-000000000003
+--    warehouse supervisor  00000000-0000-0000-0000-000000000004
+--    agency manager        00000000-0000-0000-0000-000000000005
+--    agent                 00000000-0000-0000-0000-000000000006
+--    warehouse WH-DEV-01   00000000-0000-0000-0000-0000000000b1
+--    agency    AG-DEV-01   00000000-0000-0000-0000-0000000000a1
+--
+--  Rules:
+--    * Dev data only. Only the owner edits this file; others send a small PR.
+--    * Every INSERT ends with ON CONFLICT DO NOTHING (Flyway re-runs this file
+--      whenever it changes).
+--    * Fixed UUIDs only, starting with the UUID prefix above.
+--    * Files run in number order: you can only point at rows from LOWER-numbered
+--      files, never higher ones (the foreign key would fail).
+--    * Use the same UUIDs in the frontend mocks.
+-- =============================================================================
+
