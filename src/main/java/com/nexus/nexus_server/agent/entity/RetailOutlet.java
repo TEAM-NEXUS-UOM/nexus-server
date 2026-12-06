@@ -1,23 +1,28 @@
 package com.nexus.nexus_server.agent.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
+
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Entity
 @Table(name = "retail_outlet")
+@Getter
+@Setter
 public class RetailOutlet {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
-    @Column(name = "outlet_id")
+    @Column(name = "outlet_id", nullable = false)
     private UUID outletId;
 
     @Column(name = "area_id", nullable = false)
     private UUID areaId;
 
-    @Column(name = "outlet_code", nullable = false, length = 20)
+    @Column(name = "outlet_code", nullable = false, length = 20, unique = true)
     private String outletCode;
 
     @Column(name = "outlet_name", nullable = false, length = 150)
@@ -29,7 +34,7 @@ public class RetailOutlet {
     @Column(name = "contact_number", nullable = false, length = 20)
     private String contactNumber;
 
-    @Column(name = "address", nullable = false)
+    @Column(name = "address", nullable = false, columnDefinition = "TEXT")
     private String address;
 
     @Column(name = "latitude", precision = 9, scale = 6)
@@ -41,11 +46,9 @@ public class RetailOutlet {
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
-    @Column(name = "created_at", insertable = false, updatable = false)
-    private OffsetDateTime createdAt;   // DB default now()
+    @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
+    private OffsetDateTime createdAt;
 
-    @Column(name = "updated_at", insertable = false, updatable = false)
-    private OffsetDateTime updatedAt;   // DB default now()
-
-    // getters and setters
+    @Column(name = "updated_at", nullable = false, insertable = false, updatable = false)
+    private OffsetDateTime updatedAt;
 }
