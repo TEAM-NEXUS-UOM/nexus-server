@@ -1,19 +1,24 @@
 package com.nexus.nexus_server.agent.entity;
 
 import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
+
 import java.util.UUID;
 
 @Entity
 @Table(name = "operational_area")
+@Getter
+@Setter
 public class OperationalArea {
 
     @Id
-    @Column(name = "area_id", insertable = false, updatable = false)
     @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(name = "area_id", nullable = false)
     private UUID areaId;
 
     @Column(name = "agency_id", nullable = false)
-    private UUID agencyId;              // Sajan's table: plain UUID, no @ManyToOne
+    private UUID agencyId;
 
     @Column(name = "area_code", nullable = false, length = 20)
     private String areaCode;
@@ -21,11 +26,9 @@ public class OperationalArea {
     @Column(name = "area_name", nullable = false, length = 150)
     private String areaName;
 
-    @Column(name = "description")
+    @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
-
-    // getters and setters (or Lombok @Getter/@Setter if the project uses it)
 }
