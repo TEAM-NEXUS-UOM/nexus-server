@@ -1,6 +1,8 @@
 package com.nexus.nexus_server.agency.entity;
 
 
+import com.nexus.nexus_server.agency.enums.VehicleStatus;
+import com.nexus.nexus_server.agency.enums.VehicleType;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;

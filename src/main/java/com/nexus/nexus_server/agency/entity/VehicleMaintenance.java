@@ -1,5 +1,6 @@
 package com.nexus.nexus_server.agency.entity;
 
+import com.nexus.nexus_server.agency.enums.MaintenanceType;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;

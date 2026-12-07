@@ -1,4 +1,4 @@
-package com.nexus.nexus_server.agency.entity;
+package com.nexus.nexus_server.agency.enums;
 
 public enum VehicleStatus {
 
