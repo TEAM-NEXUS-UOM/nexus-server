@@ -7,5 +7,6 @@ public record MeResponse(
         String fullName,
         String email,
         String role
-) {
+)
+{
 }
