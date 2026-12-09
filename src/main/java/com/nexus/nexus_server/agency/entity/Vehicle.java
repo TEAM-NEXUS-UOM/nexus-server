@@ -6,6 +6,7 @@ import com.nexus.nexus_server.agency.enums.VehicleType;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.CollectionId;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -47,5 +48,7 @@ public class Vehicle {
 
     @Column(name = "updated_at", nullable = false, insertable = false, updatable = false)
     private OffsetDateTime updatedAt;
+
+
 
 }
