@@ -47,7 +47,7 @@ public class DeliveryTrip {
     @Column(name = "started_at")
     private OffsetDateTime startedAt;
 
-    @Column(name = "ended_at ")
+    @Column(name = "ended_at")
     private OffsetDateTime endedAt;
 
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
