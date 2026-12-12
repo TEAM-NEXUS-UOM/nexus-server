@@ -83,6 +83,11 @@ public class SecurityConfig {
                             "/api/auth/login"
                     ).permitAll();
 
+                    auth.requestMatchers(
+                            HttpMethod.GET,
+                            "/api/health"
+                    ).permitAll();
+
                     auth.requestMatchers("/error").permitAll();
 
                     auth.anyRequest().authenticated();
