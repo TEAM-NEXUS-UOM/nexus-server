@@ -36,7 +36,8 @@ public class DispatchSchedule {
     private UUID supervisorId;
 
     @Column(name = "status", length = 20)
-    private String status;
+    @Enumerated(EnumType.STRING)
+    private com.nexus.nexus_server.warehouse.enums.DispatchScheduleStatus status;
 
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;

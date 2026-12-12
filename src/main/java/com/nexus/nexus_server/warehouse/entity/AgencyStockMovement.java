@@ -26,7 +26,8 @@ public class AgencyStockMovement {
     private UUID productId;
 
     @Column(name = "movement_type", length = 20)
-    private String movementType;
+    @Enumerated(EnumType.STRING)
+    private com.nexus.nexus_server.warehouse.enums.StockMovementType movementType;
 
     @Column(name = "quantity")
     private Integer quantity;

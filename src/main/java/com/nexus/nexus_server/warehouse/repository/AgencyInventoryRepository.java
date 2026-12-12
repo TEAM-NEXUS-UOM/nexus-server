@@ -7,3 +7,4 @@ import java.util.UUID;
 public interface AgencyInventoryRepository extends JpaRepository<AgencyInventory, UUID> {
     java.util.List<AgencyInventory> findByAgencyId(UUID agencyId);
 }
+

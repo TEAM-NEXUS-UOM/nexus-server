@@ -35,4 +35,3 @@ public class PickupConfirmation {
     private String remarks;
 
 }
-

@@ -35,7 +35,8 @@ public class DispatchAllocation {
     private String loadingBay;
 
     @Column(name = "status", length = 20)
-    private String status;
+    @Enumerated(EnumType.STRING)
+    private com.nexus.nexus_server.warehouse.enums.DispatchAllocationStatus status;
 
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;

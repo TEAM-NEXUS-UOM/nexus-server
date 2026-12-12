@@ -7,4 +7,3 @@ import java.util.UUID;
 public interface DispatchAllocationRepository extends JpaRepository<DispatchAllocation, UUID> {
     java.util.List<DispatchAllocation> findByScheduleId(UUID scheduleId);
 }
-

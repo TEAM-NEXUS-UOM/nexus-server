@@ -34,4 +34,3 @@ public class DispatchAllocationItem {
     private Integer receivedQty;
 
 }
-

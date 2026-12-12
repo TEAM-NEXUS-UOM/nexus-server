@@ -27,7 +27,8 @@ public class WarehouseReport {
     private UUID generatedBy;
 
     @Column(name = "report_type", length = 30)
-    private String reportType;
+    @Enumerated(EnumType.STRING)
+    private com.nexus.nexus_server.warehouse.enums.WarehouseReportType reportType;
 
     @Column(name = "title", length = 200)
     private String title;

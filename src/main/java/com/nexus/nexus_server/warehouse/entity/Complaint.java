@@ -32,13 +32,15 @@ public class Complaint {
     private UUID raisedBy;
 
     @Column(name = "complaint_type", length = 30)
-    private String complaintType;
+    @Enumerated(EnumType.STRING)
+    private com.nexus.nexus_server.warehouse.enums.ComplaintType complaintType;
 
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
     @Column(name = "status", length = 20)
-    private String status;
+    @Enumerated(EnumType.STRING)
+    private com.nexus.nexus_server.warehouse.enums.ComplaintStatus status;
 
     @Column(name = "resolution_note", columnDefinition = "TEXT")
     private String resolutionNote;
@@ -50,4 +52,3 @@ public class Complaint {
     private OffsetDateTime resolvedAt;
 
 }
-

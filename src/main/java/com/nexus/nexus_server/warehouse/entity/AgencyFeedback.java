@@ -38,7 +38,8 @@ public class AgencyFeedback {
     private UUID respondedBy;
 
     @Column(name = "status", length = 20)
-    private String status;
+    @Enumerated(EnumType.STRING)
+    private com.nexus.nexus_server.warehouse.enums.AgencyFeedbackStatus status;
 
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -47,4 +48,3 @@ public class AgencyFeedback {
     private OffsetDateTime respondedAt;
 
 }
-
