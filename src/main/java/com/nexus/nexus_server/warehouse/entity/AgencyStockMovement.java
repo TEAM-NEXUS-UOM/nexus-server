@@ -1,5 +1,5 @@
 package com.nexus.nexus_server.warehouse.entity;
-
+import com.nexus.nexus_server.warehouse.enums.StockMovementType;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -27,8 +27,8 @@ public class AgencyStockMovement {
 
     @Column(name = "movement_type", length = 20)
     @Enumerated(EnumType.STRING)
-    private com.nexus.nexus_server.warehouse.enums.StockMovementType movementType;
-
+     private StockMovementType movementType;
+     
     @Column(name = "quantity")
     private Integer quantity;
 

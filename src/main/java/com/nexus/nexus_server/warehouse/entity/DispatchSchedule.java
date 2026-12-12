@@ -1,5 +1,5 @@
 package com.nexus.nexus_server.warehouse.entity;
-
+import com.nexus.nexus_server.warehouse.enums.DispatchScheduleStatus;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -37,7 +37,7 @@ public class DispatchSchedule {
 
     @Column(name = "status", length = 20)
     @Enumerated(EnumType.STRING)
-    private com.nexus.nexus_server.warehouse.enums.DispatchScheduleStatus status;
+    private DispatchScheduleStatus status;
 
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;

@@ -1,5 +1,5 @@
 package com.nexus.nexus_server.warehouse.entity;
-
+import com.nexus.nexus_server.warehouse.enums.DispatchAllocationStatus;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -36,8 +36,8 @@ public class DispatchAllocation {
 
     @Column(name = "status", length = 20)
     @Enumerated(EnumType.STRING)
-    private com.nexus.nexus_server.warehouse.enums.DispatchAllocationStatus status;
-
+    private DispatchAllocationStatus status;
+    
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;
 

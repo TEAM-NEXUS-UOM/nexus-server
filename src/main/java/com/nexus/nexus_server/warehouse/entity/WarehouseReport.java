@@ -1,5 +1,5 @@
 package com.nexus.nexus_server.warehouse.entity;
-
+import com.nexus.nexus_server.warehouse.enums.WarehouseReportType;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -28,7 +28,7 @@ public class WarehouseReport {
 
     @Column(name = "report_type", length = 30)
     @Enumerated(EnumType.STRING)
-    private com.nexus.nexus_server.warehouse.enums.WarehouseReportType reportType;
+    private WarehouseReportType reportType;
 
     @Column(name = "title", length = 200)
     private String title;

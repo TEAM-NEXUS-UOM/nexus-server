@@ -1,5 +1,5 @@
 package com.nexus.nexus_server.warehouse.entity;
-
+import com.nexus.nexus_server.warehouse.enums.AgencyFeedbackStatus;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -39,7 +39,7 @@ public class AgencyFeedback {
 
     @Column(name = "status", length = 20)
     @Enumerated(EnumType.STRING)
-    private com.nexus.nexus_server.warehouse.enums.AgencyFeedbackStatus status;
+    private AgencyFeedbackStatus status;
 
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;

@@ -1,5 +1,6 @@
 package com.nexus.nexus_server.warehouse.entity;
-
+import com.nexus.nexus_server.warehouse.enums.ComplaintStatus;
+import com.nexus.nexus_server.warehouse.enums.ComplaintType;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -33,14 +34,14 @@ public class Complaint {
 
     @Column(name = "complaint_type", length = 30)
     @Enumerated(EnumType.STRING)
-    private com.nexus.nexus_server.warehouse.enums.ComplaintType complaintType;
+    private ComplaintType complaintType;
 
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
     @Column(name = "status", length = 20)
     @Enumerated(EnumType.STRING)
-    private com.nexus.nexus_server.warehouse.enums.ComplaintStatus status;
+    private ComplaintStatus status;
 
     @Column(name = "resolution_note", columnDefinition = "TEXT")
     private String resolutionNote;
