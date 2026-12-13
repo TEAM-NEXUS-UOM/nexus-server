@@ -18,4 +18,10 @@ public interface DeliveryTripRepository extends JpaRepository<DeliveryTrip, UUID
             List<DeliveryTripStatus>
                     statuses
     );
+
+    List<DeliveryTrip> findByAgentIdAndTripDate(
+            UUID agentId,
+            LocalDate tripDate
+    );
+
 }
