@@ -111,6 +111,171 @@ VALUES ('50300000-0000-4000-8000-000000000001', '50200000-0000-4000-8000-0000000
         '00000000-0000-0000-0000-000000000005', '2026-10-15 11:00:00+05:30')
     ON CONFLICT DO NOTHING;
 
+
+
+--  (table 04) --------------------------------------------
+
+INSERT INTO dispatch_review (
+    review_id,
+    dispatch_allocation_id,
+    reviewed_by,
+    outcome,
+    comments,
+    reviewed_at
+)
+VALUES
+    (
+        '50400000-0000-4000-8000-000000000001',
+        '30200000-0000-4000-8000-000000000001',
+        '00000000-0000-0000-0000-000000000005',
+        'ACCEPTED',
+        'First dispatch allocation reviewed and approved for pickup.',
+        '2026-12-12 08:00:00+05:30'
+    ),
+    (
+        '50400000-0000-4000-8000-000000000002',
+        '30200000-0000-4000-8000-000000000002',
+        '00000000-0000-0000-0000-000000000005',
+        'ACCEPTED',
+        'Second dispatch allocation reviewed and approved for pickup.',
+        '2026-12-12 10:00:00+05:30'
+    )
+    ON CONFLICT DO NOTHING;
+
+
+--  (table 05) --------------------------------------------
+
+INSERT INTO shipment_trip (
+    shipment_trip_id,
+    dispatch_allocation_id,
+    vehicle_id,
+    driver_id,
+    scheduled_by,
+    status,
+    expected_pickup_at,
+    picked_up_at,
+    arrived_at,
+    created_at,
+    updated_at
+)
+VALUES
+    (
+        '50500000-0000-4000-8000-000000000001',
+        '30200000-0000-4000-8000-000000000001',
+        '50200000-0000-4000-8000-000000000001',
+        '50100000-0000-4000-8000-000000000001',
+        '00000000-0000-0000-0000-000000000005',
+        'ARRIVED',
+        '2026-12-12 09:00:00+05:30',
+        '2026-12-12 09:15:00+05:30',
+        '2026-12-12 11:30:00+05:30',
+        '2026-12-12 08:30:00+05:30',
+        '2026-12-12 11:30:00+05:30'
+    ),
+    (
+        '50500000-0000-4000-8000-000000000002',
+        '30200000-0000-4000-8000-000000000002',
+        '50200000-0000-4000-8000-000000000003',
+        '50100000-0000-4000-8000-000000000002',
+        '00000000-0000-0000-0000-000000000005',
+        'IN_TRANSIT',
+        '2026-12-12 11:00:00+05:30',
+        '2026-12-12 11:15:00+05:30',
+        NULL,
+        '2026-12-12 10:30:00+05:30',
+        '2026-12-12 11:15:00+05:30'
+    )
+    ON CONFLICT DO NOTHING;
+
+--  (table 06) --------------------------------------------
+
+INSERT INTO shipment_document (
+    document_id,
+    shipment_trip_id,
+    document_type,
+    document_number,
+    barcode,
+    file_url,
+    created_at
+)
+VALUES
+    (
+        '50600000-0000-4000-8000-000000000001',
+        '50500000-0000-4000-8000-000000000001',
+        'DELIVERY_NOTE',
+        'DN-2026-001',
+        'BARCODE-DN-001',
+        '/dev-seed/documents/DN-2026-001.pdf',
+        '2026-12-12 08:45:00+05:30'
+    ),
+    (
+        '50600000-0000-4000-8000-000000000002',
+        '50500000-0000-4000-8000-000000000001',
+        'GATE_PASS',
+        'GP-2026-001',
+        'BARCODE-GP-001',
+        '/dev-seed/documents/GP-2026-001.pdf',
+        '2026-12-12 08:50:00+05:30'
+    ),
+    (
+        '50600000-0000-4000-8000-000000000003',
+        '50500000-0000-4000-8000-000000000002',
+        'DELIVERY_NOTE',
+        'DN-2026-002',
+        'BARCODE-DN-002',
+        '/dev-seed/documents/DN-2026-002.pdf',
+        '2026-12-12 10:45:00+05:30'
+    )
+    ON CONFLICT DO NOTHING;
+
+--  (table 07) --------------------------------------------
+
+INSERT INTO dispatch_discrepancy (
+    discrepancy_id,
+    shipment_trip_id,
+    allocation_item_id,
+    reported_by,
+    issue_type,
+    quantity_affected,
+    description,
+    status,
+    resolved_by,
+    resolution_note,
+    reported_at,
+    resolved_at
+)
+VALUES
+    (
+        '50700000-0000-4000-8000-000000000001',
+        '50500000-0000-4000-8000-000000000001',
+        '30300000-0000-4000-8000-000000000002',
+        '00000000-0000-0000-0000-000000000006',
+        'SHORTAGE',
+        5,
+        'Five units were missing from the allocated quantity during delivery verification.',
+        'OPEN',
+        NULL,
+        NULL,
+        '2026-12-12 11:45:00+05:30',
+        NULL
+    ),
+    (
+        '50700000-0000-4000-8000-000000000002',
+        '50500000-0000-4000-8000-000000000002',
+        '30300000-0000-4000-8000-000000000003',
+        '00000000-0000-0000-0000-000000000006',
+        'DAMAGED',
+        2,
+        'Two packages were reported damaged during shipment inspection.',
+        'RESOLVED',
+        '00000000-0000-0000-0000-000000000003',
+        'Damage verified by the warehouse team and the affected quantity recorded.',
+        '2026-12-12 12:00:00+05:30',
+        '2026-12-12 13:00:00+05:30'
+    )
+    ON CONFLICT DO NOTHING;
+
+
 -- (table 08) -------------------------------------------------
 INSERT INTO delivery_trip (trip_id, agency_id, agent_id, driver_id, vehicle_id, scheduled_by,
                            trip_date, status, started_at, ended_at, created_at, updated_at)
