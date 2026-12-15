@@ -1,0 +1,9 @@
+package com.nexus.nexus_server.warehouse.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import com.nexus.nexus_server.warehouse.entity.DispatchAllocation;
+import java.util.UUID;
+
+public interface DispatchAllocationRepository extends JpaRepository<DispatchAllocation, UUID> {
+    java.util.List<DispatchAllocation> findByScheduleId(UUID scheduleId);
+}
