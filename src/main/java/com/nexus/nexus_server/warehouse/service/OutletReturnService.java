@@ -52,11 +52,16 @@ public class OutletReturnService {
         entity.setRecordedBy(agentId);
         entity.setReason(request.reason().trim());
         entity.setStatus(OutletReturnStatus.REQUESTED);
+
+
         entity = returnRepository.saveAndFlush(entity);
+
+        var returnId = entity.getReturnId();
 
         List<OutletReturnItem> savedItems = request.items().stream().map(item -> {
             OutletReturnItem line = new OutletReturnItem();
-            line.setReturnId(entity.getReturnId());
+            line.setReturnId(returnId);
+
             line.setProductId(item.productId());
             line.setQuantity(item.quantity());
             line.setItemCondition(item.itemCondition());

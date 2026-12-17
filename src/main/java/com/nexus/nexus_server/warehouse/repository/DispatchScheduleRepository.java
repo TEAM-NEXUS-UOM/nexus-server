@@ -7,4 +7,9 @@ import java.time.LocalDate;
 
 public interface DispatchScheduleRepository extends JpaRepository<DispatchSchedule, UUID> {
     java.util.List<DispatchSchedule> findByWarehouseIdAndScheduledDate(UUID warehouseId, LocalDate scheduledDate);
+
+    java.util.List<DispatchSchedule> findByWarehouseIdOrderByScheduledDateDesc(UUID warehouseId);
+
+    java.util.List<DispatchSchedule> findByWarehouseIdAndScheduledDateOrderByScheduledDateDesc(
+            UUID warehouseId, LocalDate scheduledDate);
 }
