@@ -52,21 +52,22 @@ public class OutletReturnService {
         entity.setRecordedBy(agentId);
         entity.setReason(request.reason().trim());
         entity.setStatus(OutletReturnStatus.REQUESTED);
-        entity = returnRepository.saveAndFlush(entity);
+        // New variable instead of reassigning 'entity': the lambda below needs an effectively final reference
+        OutletReturn saved = returnRepository.saveAndFlush(entity);
 
         List<OutletReturnItem> savedItems = request.items().stream().map(item -> {
             OutletReturnItem line = new OutletReturnItem();
-            line.setReturnId(entity.getReturnId());
+            line.setReturnId(saved.getReturnId());
             line.setProductId(item.productId());
             line.setQuantity(item.quantity());
             line.setItemCondition(item.itemCondition());
             return line;
         }).toList();
         savedItems = itemRepository.saveAll(savedItems);
-        entityManager.refresh(entity);
+        entityManager.refresh(saved);
         List<OutletReturnItemResponse> itemResponses = savedItems.stream().map(i ->
             new OutletReturnItemResponse(i.getReturnItemId(), i.getProductId(), i.getQuantity(), i.getItemCondition())).toList();
-        return toResponse(entity, itemResponses);
+        return toResponse(saved, itemResponses);
     }
 
     private OutletReturnResponse toResponse(OutletReturn entity, List<OutletReturnItemResponse> items) {
