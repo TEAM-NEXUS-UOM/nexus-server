@@ -6,8 +6,12 @@ import com.nexus.nexus_server.agent.dto.ShiftCheckOutRequest;
 import com.nexus.nexus_server.agent.entity.AgentDayShift;
 import com.nexus.nexus_server.agent.repository.AgentDayShiftRepository;
 import com.nexus.nexus_server.common.enums.Role;
+import com.nexus.nexus_server.common.exception.BadRequestException;
+import com.nexus.nexus_server.common.exception.ConflictException;
 import com.nexus.nexus_server.common.exception.ResourceNotFoundException;
+import com.nexus.nexus_server.common.util.AppTime;
 import com.nexus.nexus_server.security.CustomUserDetails;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,18 +39,18 @@ public class AgentDayShiftService {
 
         OffsetDateTime checkInAt = (request != null && request.checkInAt() != null)
                 ? request.checkInAt()
-                : OffsetDateTime.now();
+                : AppTime.now();
 
         LocalDate shiftDate = (request != null && request.shiftDate() != null)
                 ? request.shiftDate()
-                : checkInAt.toLocalDate();
+                : AppTime.toBusinessDate(checkInAt);
 
         BigDecimal lat = request != null ? request.checkInLat() : null;
         BigDecimal lng = request != null ? request.checkInLng() : null;
         validateCoordinatesPair(lat, lng, "check-in");
 
         if (agentDayShiftRepository.existsByAgentIdAndShiftDate(agentId, shiftDate)) {
-            throw new IllegalStateException(
+            throw new ConflictException(
                     "Agent has already checked in for " + shiftDate
             );
         }
@@ -58,7 +62,16 @@ public class AgentDayShiftService {
         shift.setCheckInLat(lat);
         shift.setCheckInLng(lng);
 
-        AgentDayShift saved = agentDayShiftRepository.save(shift);
+        // saveAndFlush so a duplicate check-in from two simultaneous requests
+        // hits the (agent_id, shift_date) unique constraint here, not at commit.
+        AgentDayShift saved;
+        try {
+            saved = agentDayShiftRepository.saveAndFlush(shift);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException(
+                    "Agent has already checked in for " + shiftDate
+            );
+        }
         return toResponse(saved);
     }
 
@@ -71,11 +84,11 @@ public class AgentDayShiftService {
 
         OffsetDateTime checkOutAt = (request != null && request.checkOutAt() != null)
                 ? request.checkOutAt()
-                : OffsetDateTime.now();
+                : AppTime.now();
 
         LocalDate shiftDate = (request != null && request.shiftDate() != null)
                 ? request.shiftDate()
-                : checkOutAt.toLocalDate();
+                : AppTime.toBusinessDate(checkOutAt);
 
         BigDecimal lat = request != null ? request.checkOutLat() : null;
         BigDecimal lng = request != null ? request.checkOutLng() : null;
@@ -88,13 +101,13 @@ public class AgentDayShiftService {
                 ));
 
         if (shift.getCheckOutAt() != null) {
-            throw new IllegalStateException(
+            throw new ConflictException(
                     "Agent has already checked out for " + shiftDate
             );
         }
 
         if (checkOutAt.isBefore(shift.getCheckInAt())) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     "Check-out time cannot be before check-in time"
             );
         }
@@ -110,7 +123,7 @@ public class AgentDayShiftService {
     @Transactional(readOnly = true)
     public AgentDayShiftResponse getTodayShift(CustomUserDetails userDetails) {
         UUID agentId = requireAgentUserId(userDetails);
-        LocalDate today = LocalDate.now();
+        LocalDate today = AppTime.today();
 
         AgentDayShift shift = agentDayShiftRepository
                 .findByAgentIdAndShiftDate(agentId, today)
@@ -130,7 +143,7 @@ public class AgentDayShiftService {
 
     private void validateCoordinatesPair(BigDecimal lat, BigDecimal lng, String phase) {
         if ((lat == null) != (lng == null)) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     "Both latitude and longitude must be provided together for " + phase
             );
         }
