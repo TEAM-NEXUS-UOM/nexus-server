@@ -6,4 +6,10 @@ import java.util.UUID;
 
 public interface DispatchAllocationRepository extends JpaRepository<DispatchAllocation, UUID> {
     java.util.List<DispatchAllocation> findByScheduleId(UUID scheduleId);
+
+    // Goods set aside for one agency, nearest pickup first
+    java.util.List<DispatchAllocation> findByAgencyIdOrderByPickupScheduledAtDesc(UUID agencyId);
+
+    java.util.List<DispatchAllocation> findByAgencyIdAndStatusOrderByPickupScheduledAtDesc(
+            UUID agencyId, com.nexus.nexus_server.warehouse.enums.DispatchAllocationStatus status);
 }
