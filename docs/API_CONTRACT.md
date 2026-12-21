@@ -48,6 +48,9 @@ Status legend: **Built** = merged or in an open PR · **To do** = not started ·
 | `GET /api/agency/vehicles` | List vehicles |
 | `POST /api/agency/vehicles` | Add a vehicle |
 | `PATCH /api/agency/vehicles/{vehicleId}` | Edit a vehicle or change its status |
+| `GET /api/agency/agents?activeOnly=` | The agency's agents (trip planner dropdown) |
+| `GET /api/agency/outlets?activeOnly=` | Shops in the agency's areas (trip stops) |
+| `GET /api/agency/stock?inStockOnly=` | The agency's stock with available quantity (trip items) |
 | `GET /api/shipment-trips` | The agency's lorry trips |
 | `GET /api/trips?date=` | Delivery trips for a date, or all |
 | `GET /api/trips/{tripId}` | One delivery trip with stops and items |
@@ -380,6 +383,9 @@ Stops are in visit order.
 | `GET /api/agency/vehicles` | — | `VehicleResponse[]` | my agency only |
 | `POST /api/agency/vehicles` | `registrationNumber`, `vehicleType`, `maxLoadKg` | 201 `VehicleResponse` | starts `AVAILABLE` · registration stored upper case · 409 already used |
 | `PATCH /api/agency/vehicles/{id}` | any of `vehicleType`, `maxLoadKg`, `operationalStatus`, `active` | `VehicleResponse` | status only `AVAILABLE` / `UNDER_MAINTENANCE` / `OUT_OF_SERVICE` (400 for `ON_TRIP`) · 409 if vehicle is `ON_TRIP` |
+| `GET /api/agency/agents?activeOnly=` | `activeOnly` optional (default false) | `AgentSummaryResponse[]` | my agency, by name · `active` = account is ACTIVE |
+| `GET /api/agency/outlets?activeOnly=` | `activeOnly` optional (default false) | `OutletSummaryResponse[]` | shops in my agency's operational areas, by name |
+| `GET /api/agency/stock?inStockOnly=` | `inStockOnly` optional (default false) | `StockItemResponse[]` | my agency, by product name · `availableQuantity` = on hand − reserved, the figure `POST /api/trips` checks |
 | `GET /api/shipment-trips` | — | `ShipmentTripResponse[]` | my agency, newest first |
 | `GET /api/trips?date=` | `date` optional | `TripResponse[]` | my agency; all trips when no date |
 | `GET /api/trips/{tripId}` | — | `TripResponse` | agent: own trip only · manager: own agency · 403 / 404 |
@@ -387,6 +393,9 @@ Stops are in visit order.
 `DriverResponse`: `driverId, agencyId, fullName, nic, contactNumber, address, licenceNumber, licenceExpiryDate, active`
 `VehicleResponse`: `vehicleId, agencyId, registrationNumber, vehicleType, maxLoadKg, operationalStatus, active`
 `vehicleType`: `LORRY`, `VAN`, `TRUCK`, `THREE_WHEELER`, `MOTORBIKE`
+`AgentSummaryResponse`: `agentId, employeeCode, fullName, contactNumber, active`
+`OutletSummaryResponse`: `outletId, outletCode, outletName, areaId, areaName, address, contactNumber, latitude, longitude, active`
+`StockItemResponse`: `productId, productCode, productName, unitOfMeasure, quantityOnHand, quantityReserved, availableQuantity, reorderLevel`
 
 ---
 
