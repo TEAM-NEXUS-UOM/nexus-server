@@ -134,6 +134,19 @@ class ShipmentTripServiceTest {
         assertThrows(ConflictException.class, () -> service.markPickedUp(trip.getShipmentTripId()));
     }
 
+    // ---------- listShipmentTrips ----------
+
+    @Test
+    void listShipmentTrips_returnsTripsOfMyAgency() {
+        givenManager();
+        when(shipmentTripRepository.findAllOfAgency(MY_AGENCY)).thenReturn(List.of(trip(ShipmentTripStatus.SCHEDULED)));
+
+        List<com.nexus.nexus_server.shipment.dto.ShipmentTripResponse> trips = service.listShipmentTrips(managerUser());
+
+        assertEquals(1, trips.size());
+        assertEquals(ShipmentTripStatus.SCHEDULED, trips.get(0).status());
+    }
+
     // ---------- markArrived ----------
 
     @Test

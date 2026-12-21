@@ -156,6 +156,52 @@ class TripServiceTest {
         verifyNoInteractions(deliveryTripRepository);
     }
 
+    // ---------- getTrip ----------
+
+    @Test
+    void getTrip_agentOfAnotherTrip_throwsAccessDenied() {
+        UUID tripId = UUID.randomUUID();
+        when(deliveryTripRepository.findById(tripId)).thenReturn(Optional.of(trip(tripId, MY_AGENCY, UUID.randomUUID())));
+
+        assertThrows(AccessDeniedException.class, () -> service.getTrip(tripId, agentUser()));
+    }
+
+    @Test
+    void getTrip_managerOfAnotherAgency_throwsAccessDenied() {
+        UUID tripId = UUID.randomUUID();
+        givenManager();
+        when(deliveryTripRepository.findById(tripId)).thenReturn(Optional.of(trip(tripId, OTHER_AGENCY, AGENT_ID)));
+
+        assertThrows(AccessDeniedException.class, () -> service.getTrip(tripId, managerUser()));
+    }
+
+    @Test
+    void getTrip_ownTripAsAgent_returnsTrip() {
+        UUID tripId = UUID.randomUUID();
+        when(deliveryTripRepository.findById(tripId)).thenReturn(Optional.of(trip(tripId, MY_AGENCY, AGENT_ID)));
+        when(tripStopRepository.findByTripIdIn(List.of(tripId))).thenReturn(List.of());
+
+        TripResponse response = service.getTrip(tripId, agentUser());
+
+        assertEquals(tripId, response.tripId());
+    }
+
+    private com.nexus.nexus_server.trip.entity.DeliveryTrip trip(UUID tripId, UUID agencyId, UUID agentId) {
+        var trip = new com.nexus.nexus_server.trip.entity.DeliveryTrip();
+        trip.setTripId(tripId);
+        trip.setAgencyId(agencyId);
+        trip.setAgentId(agentId);
+        trip.setStatus(DeliveryTripStatus.PLANNED);
+        return trip;
+    }
+
+    private CustomUserDetails agentUser() {
+        AppUser user = new AppUser();
+        user.setUserId(AGENT_ID);
+        user.setRole(Role.AGENT);
+        return new CustomUserDetails(user);
+    }
+
     // ---------- test data helpers ----------
 
     private CreateTripRequest request(List<CreateTripStopRequest> stops) {

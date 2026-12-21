@@ -127,6 +127,36 @@ public class TripService {
         return toResponses(trips);
     }
 
+    /** The manager's trips: one date, or all (newest first) when no date is given. */
+    @Transactional(readOnly = true)
+    public List<TripResponse> listTrips(LocalDate date, CustomUserDetails user) {
+        UUID agencyId = findManagerAgencyId(user);
+        List<DeliveryTrip> trips = (date == null)
+                ? deliveryTripRepository.findByAgencyIdOrderByTripDateDesc(agencyId)
+                : deliveryTripRepository.findByAgencyIdAndTripDateAndStatusIn(
+                        agencyId, date, Arrays.asList(DeliveryTripStatus.values()));
+        return toResponses(trips);
+    }
+
+    /** One trip with its stops and items. Managers see their agency's trips; agents see their own. */
+    @Transactional(readOnly = true)
+    public TripResponse getTrip(UUID tripId, CustomUserDetails user) {
+        DeliveryTrip trip = deliveryTripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Trip not found"));
+
+        Role role = user.getUser().getRole();
+        if (role == Role.AGENT) {
+            if (!user.getUserId().equals(trip.getAgentId())) {
+                throw new AccessDeniedException("This trip is assigned to another agent");
+            }
+        } else if (role == Role.AGENCY_MANAGER) {
+            requireSameAgency(trip.getAgencyId(), findManagerAgencyId(user), "Trip");
+        } else {
+            throw new AccessDeniedException("You are not authorized to access trips");
+        }
+        return toResponses(List.of(trip)).get(0);
+    }
+
     // ===================== create =====================
 
     /**

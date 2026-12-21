@@ -10,6 +10,8 @@ public interface DriverRepository extends JpaRepository<Driver, UUID> {
 
     List<Driver> findByAgencyIdAndActive(UUID agencyId, boolean active);
 
+    List<Driver> findByAgencyIdOrderByFullNameAsc(UUID agencyId);
+
     boolean existsDriverByNic(String nic);
 
     boolean existsDriverByLicenceNumber(String licenceNumber);
