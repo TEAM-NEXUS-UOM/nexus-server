@@ -37,6 +37,7 @@ class DispatchAllocationServiceTest {
     @Mock private DispatchAllocationRepository dispatchAllocationRepository;
     @Mock private DispatchAllocationItemRepository dispatchAllocationItemRepository;
     @Mock private AgencyOrderItemRepository agencyOrderItemRepository;
+    @Mock private com.nexus.nexus_server.warehouse.repository.DispatchScheduleRepository dispatchScheduleRepository;
 
     @InjectMocks private DispatchAllocationService service;
 
@@ -81,6 +82,79 @@ class DispatchAllocationServiceTest {
 
         assertThrows(ConflictException.class,
                 () -> service.markDelivered(ALLOCATION_ID, AGENCY_ID, Map.of()));
+    }
+
+    // ---------- applyAgencyReview ----------
+
+    @Test
+    void applyAgencyReview_pendingAllocation_becomesAccepted() {
+        DispatchAllocation allocation = allocation(DispatchAllocationStatus.PENDING);
+        when(dispatchAllocationRepository.findById(ALLOCATION_ID)).thenReturn(Optional.of(allocation));
+
+        service.applyAgencyReview(ALLOCATION_ID, DispatchAllocationStatus.ACCEPTED);
+
+        assertEquals(DispatchAllocationStatus.ACCEPTED, allocation.getStatus());
+    }
+
+    @Test
+    void applyAgencyReview_alreadyAccepted_throwsConflict() {
+        when(dispatchAllocationRepository.findById(ALLOCATION_ID))
+                .thenReturn(Optional.of(allocation(DispatchAllocationStatus.ACCEPTED)));
+
+        assertThrows(ConflictException.class,
+                () -> service.applyAgencyReview(ALLOCATION_ID, DispatchAllocationStatus.REJECTED));
+    }
+
+    // ---------- markPickedUp ----------
+
+    @Test
+    void markPickedUp_acceptedAllocation_setsLoadedAndPickedUp() {
+        DispatchAllocation allocation = allocation(DispatchAllocationStatus.ACCEPTED);
+        DispatchAllocationItem item = item(50, null);
+        givenAllocationInWarehouse(allocation, WAREHOUSE_ID);
+        when(dispatchAllocationItemRepository.findByDispatchAllocationId(ALLOCATION_ID)).thenReturn(List.of(item));
+
+        service.markPickedUp(ALLOCATION_ID, WAREHOUSE_ID, Map.of(ITEM_ID, 45));
+
+        assertEquals(45, item.getLoadedQty());
+        assertEquals(DispatchAllocationStatus.PICKED_UP, allocation.getStatus());
+    }
+
+    @Test
+    void markPickedUp_otherWarehouse_throwsAccessDenied() {
+        givenAllocationInWarehouse(allocation(DispatchAllocationStatus.ACCEPTED), UUID.randomUUID());
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> service.markPickedUp(ALLOCATION_ID, WAREHOUSE_ID, Map.of()));
+    }
+
+    @Test
+    void markPickedUp_agencyHasNotAccepted_throwsConflict() {
+        givenAllocationInWarehouse(allocation(DispatchAllocationStatus.PENDING), WAREHOUSE_ID);
+
+        assertThrows(ConflictException.class, () -> service.markPickedUp(ALLOCATION_ID, WAREHOUSE_ID, Map.of()));
+    }
+
+    @Test
+    void markPickedUp_loadedMoreThanAllocated_throwsBadRequest() {
+        givenAllocationInWarehouse(allocation(DispatchAllocationStatus.ACCEPTED), WAREHOUSE_ID);
+        when(dispatchAllocationItemRepository.findByDispatchAllocationId(ALLOCATION_ID)).thenReturn(List.of(item(50, null)));
+
+        assertThrows(BadRequestException.class,
+                () -> service.markPickedUp(ALLOCATION_ID, WAREHOUSE_ID, Map.of(ITEM_ID, 60)));
+    }
+
+    private static final UUID WAREHOUSE_ID = UUID.randomUUID();
+    private static final UUID SCHEDULE_ID = UUID.randomUUID();
+
+    private void givenAllocationInWarehouse(DispatchAllocation allocation, UUID warehouseId) {
+        allocation.setScheduleId(SCHEDULE_ID);
+        com.nexus.nexus_server.warehouse.entity.DispatchSchedule schedule =
+                new com.nexus.nexus_server.warehouse.entity.DispatchSchedule();
+        schedule.setScheduleId(SCHEDULE_ID);
+        schedule.setWarehouseId(warehouseId);
+        when(dispatchAllocationRepository.findById(ALLOCATION_ID)).thenReturn(Optional.of(allocation));
+        when(dispatchScheduleRepository.findById(SCHEDULE_ID)).thenReturn(Optional.of(schedule));
     }
 
     // ---------- helpers ----------

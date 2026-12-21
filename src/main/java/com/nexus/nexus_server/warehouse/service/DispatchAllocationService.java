@@ -10,11 +10,13 @@ import com.nexus.nexus_server.warehouse.entity.DispatchAllocationItem;
 import com.nexus.nexus_server.warehouse.enums.DispatchAllocationStatus;
 import com.nexus.nexus_server.warehouse.repository.DispatchAllocationItemRepository;
 import com.nexus.nexus_server.warehouse.repository.DispatchAllocationRepository;
+import com.nexus.nexus_server.warehouse.repository.DispatchScheduleRepository;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,15 +30,85 @@ public class DispatchAllocationService {
     private final DispatchAllocationRepository dispatchAllocationRepository;
     private final DispatchAllocationItemRepository dispatchAllocationItemRepository;
     private final AgencyOrderItemRepository agencyOrderItemRepository;
+    private final DispatchScheduleRepository dispatchScheduleRepository;
+
+    /** Allocations the warehouse may load onto a lorry: the agency has accepted them. */
+    private static final Set<DispatchAllocationStatus> LOADABLE_STATUSES = EnumSet.of(
+            DispatchAllocationStatus.ACCEPTED,
+            DispatchAllocationStatus.READY_FOR_PICKUP
+    );
+
+    /** Results of an agency review that change the allocation status. */
+    private static final Set<DispatchAllocationStatus> REVIEW_RESULTS = EnumSet.of(
+            DispatchAllocationStatus.ACCEPTED,
+            DispatchAllocationStatus.REJECTED
+    );
 
     public DispatchAllocationService(
             DispatchAllocationRepository dispatchAllocationRepository,
             DispatchAllocationItemRepository dispatchAllocationItemRepository,
-            AgencyOrderItemRepository agencyOrderItemRepository
+            AgencyOrderItemRepository agencyOrderItemRepository,
+            DispatchScheduleRepository dispatchScheduleRepository
     ) {
         this.dispatchAllocationRepository = dispatchAllocationRepository;
         this.dispatchAllocationItemRepository = dispatchAllocationItemRepository;
         this.agencyOrderItemRepository = agencyOrderItemRepository;
+        this.dispatchScheduleRepository = dispatchScheduleRepository;
+    }
+
+    /**
+     * Applies the agency's review: a PENDING allocation becomes ACCEPTED or REJECTED.
+     * Called by the agency module (AgencyAllocationService).
+     */
+    @Transactional
+    public void applyAgencyReview(UUID allocationId, DispatchAllocationStatus result) {
+        if (!REVIEW_RESULTS.contains(result)) {
+            throw new BadRequestException("A review can only accept or reject an allocation");
+        }
+        DispatchAllocation allocation = dispatchAllocationRepository.findById(allocationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Dispatch allocation not found"));
+        if (allocation.getStatus() != DispatchAllocationStatus.PENDING) {
+            throw new ConflictException("Allocation is " + allocation.getStatus() + " and was already reviewed");
+        }
+        allocation.setStatus(result);
+    }
+
+    /**
+     * Records what was loaded onto the agency lorry and marks the allocation PICKED_UP.
+     * Only the warehouse that owns the allocation can do this, and only after the agency accepted it.
+     *
+     * @param loadedQtyByItemId loaded quantity per item; an item not in the map is fully loaded
+     * @return the agency order the allocation belongs to
+     */
+    @Transactional
+    public UUID markPickedUp(UUID allocationId, UUID warehouseId, Map<UUID, Integer> loadedQtyByItemId) {
+        DispatchAllocation allocation = dispatchAllocationRepository.findById(allocationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Dispatch allocation not found"));
+
+        UUID allocationWarehouseId = dispatchScheduleRepository.findById(allocation.getScheduleId())
+                .map(schedule -> schedule.getWarehouseId())
+                .orElseThrow(() -> new ResourceNotFoundException("Dispatch schedule not found"));
+        if (!warehouseId.equals(allocationWarehouseId)) {
+            throw new AccessDeniedException("Dispatch allocation belongs to another warehouse");
+        }
+        if (!LOADABLE_STATUSES.contains(allocation.getStatus())) {
+            throw new ConflictException("Allocation is " + allocation.getStatus()
+                    + "; the agency must accept it before pickup");
+        }
+
+        List<DispatchAllocationItem> items = dispatchAllocationItemRepository.findByDispatchAllocationId(allocationId);
+        rejectUnknownItems(items, loadedQtyByItemId);
+        for (DispatchAllocationItem item : items) {
+            int loadedQty = loadedQtyByItemId.getOrDefault(item.getAllocationItemId(), item.getAllocatedQty());
+            if (loadedQty > item.getAllocatedQty()) {
+                throw new BadRequestException(
+                        "Loaded quantity " + loadedQty + " is more than the allocated quantity " + item.getAllocatedQty());
+            }
+            item.setLoadedQty(loadedQty);
+        }
+
+        allocation.setStatus(DispatchAllocationStatus.PICKED_UP);
+        return allocation.getOrderId();
     }
 
     /**
@@ -84,12 +156,12 @@ public class DispatchAllocationService {
     }
 
     /** Every item id the client sent must belong to this allocation. */
-    private void rejectUnknownItems(List<DispatchAllocationItem> items, Map<UUID, Integer> receivedQtyByItemId) {
+    private void rejectUnknownItems(List<DispatchAllocationItem> items, Map<UUID, Integer> qtyByItemId) {
         Set<UUID> allocationItemIds = items.stream()
                 .map(DispatchAllocationItem::getAllocationItemId)
                 .collect(Collectors.toSet());
 
-        for (UUID itemId : receivedQtyByItemId.keySet()) {
+        for (UUID itemId : qtyByItemId.keySet()) {
             if (!allocationItemIds.contains(itemId)) {
                 throw new BadRequestException("Item " + itemId + " is not part of this allocation");
             }
