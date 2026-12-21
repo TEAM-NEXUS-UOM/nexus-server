@@ -3,6 +3,7 @@ package com.nexus.nexus_server.trip.dto;
 import com.nexus.nexus_server.trip.enums.TripStopStatus;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 public record TripStopResponse(
@@ -15,8 +16,8 @@ public record TripStopResponse(
         OffsetDateTime actualArrivalAt,
         OffsetDateTime completedAt,
         TripStopStatus status,
-        String failureReason
+        String failureReason,
+        List<TripItemResponse> items
 
 ) {
 }
-
