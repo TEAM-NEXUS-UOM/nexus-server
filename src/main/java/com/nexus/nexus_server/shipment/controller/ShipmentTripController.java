@@ -14,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -29,6 +30,13 @@ public class ShipmentTripController {
 
         this.shipmentTripService = shipmentTripService;
 
+    }
+
+    @GetMapping
+    @PreAuthorize("hasRole('AGENCY_MANAGER')")
+    @Operation(operationId = "listShipmentTrips", summary = "The agency's lorry trips, newest first")
+    public List<ShipmentTripResponse> listShipmentTrips(@AuthenticationPrincipal CustomUserDetails user) {
+        return shipmentTripService.listShipmentTrips(user);
     }
 
     @PostMapping

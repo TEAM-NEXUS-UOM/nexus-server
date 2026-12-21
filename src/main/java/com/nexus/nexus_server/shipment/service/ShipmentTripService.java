@@ -102,6 +102,15 @@ public class ShipmentTripService {
         return ShipmentTripMapper.toResponse(shipmentTripRepository.save(trip));
     }
 
+    /** All lorry trips of the manager's agency, newest first. */
+    @Transactional(readOnly = true)
+    public List<ShipmentTripResponse> listShipmentTrips(CustomUserDetails user) {
+        UUID agencyId = findManagerAgencyId(user);
+        return shipmentTripRepository.findAllOfAgency(agencyId).stream()
+                .map(ShipmentTripMapper::toResponse)
+                .toList();
+    }
+
     /**
      * Marks the lorry as on its way to the agency.
      * Called by the warehouse pickup endpoint once the goods are loaded.
