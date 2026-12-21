@@ -5,6 +5,7 @@ import com.nexus.nexus_server.agency.entity.AgencyManager;
 import com.nexus.nexus_server.agency.repository.AgencyManagerRepository;
 import com.nexus.nexus_server.common.enums.Role;
 import com.nexus.nexus_server.common.exception.ResourceNotFoundException;
+import com.nexus.nexus_server.common.util.AppTime;
 import com.nexus.nexus_server.security.CustomUserDetails;
 import com.nexus.nexus_server.trip.dto.TripResponse;
 import com.nexus.nexus_server.trip.dto.TripStopResponse;
@@ -48,7 +49,7 @@ public class TripService {
         UUID userId = userDetails.getUserId();
         Role role = userDetails.getUser().getRole();
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = AppTime.today();
 
         List<DeliveryTrip> trips;
 
