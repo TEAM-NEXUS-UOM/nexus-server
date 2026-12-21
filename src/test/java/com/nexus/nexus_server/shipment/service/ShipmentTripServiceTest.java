@@ -19,6 +19,15 @@ import com.nexus.nexus_server.shipment.repository.ShipmentTripRepository;
 import com.nexus.nexus_server.warehouse.entity.DispatchAllocation;
 import com.nexus.nexus_server.warehouse.enums.DispatchAllocationStatus;
 import com.nexus.nexus_server.warehouse.repository.DispatchAllocationRepository;
+import com.nexus.nexus_server.warehouse.dto.ReceivedStockLine;
+import com.nexus.nexus_server.warehouse.service.AgencyStockService;
+import com.nexus.nexus_server.warehouse.service.DispatchAllocationService;
+import com.nexus.nexus_server.common.exception.BadRequestException;
+import com.nexus.nexus_server.shipment.dto.MarkShipmentArrivedRequest;
+import com.nexus.nexus_server.shipment.dto.ReceivedItemRequest;
+import com.nexus.nexus_server.shipment.dto.ShipmentArrivalResponse;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -48,6 +57,9 @@ class ShipmentTripServiceTest {
     @Mock private VehicleRepository vehicleRepository;
     @Mock private DriverRepository driverRepository;
     @Mock private AgencyManagerRepository agencyManagerRepository;
+
+    @Mock private DispatchAllocationService dispatchAllocationService;
+    @Mock private AgencyStockService agencyStockService;
 
     @InjectMocks private ShipmentTripService service;
 
@@ -120,6 +132,70 @@ class ShipmentTripServiceTest {
         when(shipmentTripRepository.findById(trip.getShipmentTripId())).thenReturn(Optional.of(trip));
 
         assertThrows(ConflictException.class, () -> service.markPickedUp(trip.getShipmentTripId()));
+    }
+
+    // ---------- markArrived ----------
+
+    @Test
+    void markArrived_tripInTransit_receivesStockAndFreesVehicle() {
+        UUID productId = UUID.randomUUID();
+        ShipmentTrip trip = arrivingTrip(ShipmentTripStatus.IN_TRANSIT);
+        Vehicle vehicle = vehicle(VehicleStatus.ON_TRIP);
+        givenManager();
+        when(shipmentTripRepository.findById(trip.getShipmentTripId())).thenReturn(Optional.of(trip));
+        when(dispatchAllocationRepository.findById(ALLOCATION_ID))
+                .thenReturn(Optional.of(allocation(MY_AGENCY, DispatchAllocationStatus.PICKED_UP)));
+        when(dispatchAllocationService.markDelivered(ALLOCATION_ID, MY_AGENCY, Map.of()))
+                .thenReturn(List.of(new ReceivedStockLine(productId, 50)));
+        when(agencyStockService.addStock(MY_AGENCY, productId, 50,
+                AgencyStockService.REFERENCE_DISPATCH_ALLOCATION, ALLOCATION_ID, MANAGER_ID)).thenReturn(150);
+        when(vehicleRepository.findById(VEHICLE_ID)).thenReturn(Optional.of(vehicle));
+
+        ShipmentArrivalResponse response = service.markArrived(trip.getShipmentTripId(), null, managerUser());
+
+        assertEquals(ShipmentTripStatus.ARRIVED, response.trip().status());
+        assertNotNull(trip.getArrivedAt());
+        assertEquals(150, response.stockAdded().get(0).quantityOnHand());
+        assertEquals(VehicleStatus.AVAILABLE, vehicle.getOperationalStatus());
+    }
+
+    @Test
+    void markArrived_tripStillScheduled_throwsConflict() {
+        ShipmentTrip trip = arrivingTrip(ShipmentTripStatus.SCHEDULED);
+        givenManager();
+        when(shipmentTripRepository.findById(trip.getShipmentTripId())).thenReturn(Optional.of(trip));
+        when(dispatchAllocationRepository.findById(ALLOCATION_ID))
+                .thenReturn(Optional.of(allocation(MY_AGENCY, DispatchAllocationStatus.PENDING)));
+
+        assertThrows(ConflictException.class,
+                () -> service.markArrived(trip.getShipmentTripId(), null, managerUser()));
+        verifyNoInteractions(agencyStockService);
+    }
+
+    @Test
+    void markArrived_sameItemListedTwice_throwsBadRequest() {
+        UUID itemId = UUID.randomUUID();
+        ShipmentTrip trip = arrivingTrip(ShipmentTripStatus.IN_TRANSIT);
+        givenManager();
+        when(shipmentTripRepository.findById(trip.getShipmentTripId())).thenReturn(Optional.of(trip));
+        when(dispatchAllocationRepository.findById(ALLOCATION_ID))
+                .thenReturn(Optional.of(allocation(MY_AGENCY, DispatchAllocationStatus.PICKED_UP)));
+        var request = new MarkShipmentArrivedRequest(List.of(
+                new ReceivedItemRequest(itemId, 10),
+                new ReceivedItemRequest(itemId, 5)
+        ));
+
+        assertThrows(BadRequestException.class,
+                () -> service.markArrived(trip.getShipmentTripId(), request, managerUser()));
+    }
+
+    private ShipmentTrip arrivingTrip(ShipmentTripStatus status) {
+        ShipmentTrip trip = new ShipmentTrip();
+        trip.setShipmentTripId(UUID.randomUUID());
+        trip.setDispatchAllocationId(ALLOCATION_ID);
+        trip.setVehicleId(VEHICLE_ID);
+        trip.setStatus(status);
+        return trip;
     }
 
     // ---------- test data helpers ----------
