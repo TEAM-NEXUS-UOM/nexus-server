@@ -5,6 +5,7 @@ import java.util.UUID;
 /** One order line handed to the warehouse. */
 public record HandoverItemResponse(
         UUID handoverItemId,
+        UUID orderItemId,
         UUID orderId,
         UUID agencyId,
         String agencyName,

@@ -16,7 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,6 +56,15 @@ public class DispatchAllocationService {
         this.dispatchAllocationItemRepository = dispatchAllocationItemRepository;
         this.agencyOrderItemRepository = agencyOrderItemRepository;
         this.dispatchScheduleRepository = dispatchScheduleRepository;
+    }
+
+    /** Which of these orders already have an allocation (so they cannot be received again). */
+    @Transactional(readOnly = true)
+    public Set<UUID> findOrderIdsWithAllocation(Collection<UUID> orderIds) {
+        if (orderIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(dispatchAllocationRepository.findOrderIdsWithAllocation(orderIds));
     }
 
     /**

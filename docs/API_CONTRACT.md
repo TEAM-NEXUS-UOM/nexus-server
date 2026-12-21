@@ -21,8 +21,8 @@ Status legend: **Built** = merged or in an open PR · **To do** = not started ·
 | 3 | `PATCH /api/agency-orders/{orderId}/confirm` | Sajan | To do |
 | 4 | `POST /api/warehouse-handovers` | Sajan | Built (by Madusha) |
 | 5 | `GET /api/warehouse/handovers` | Hasuni | Built (by Madusha) |
-| 6 | `PATCH /api/warehouse/handovers/{handoverId}/receive` | Hasuni | To do |
-| 7 | `POST /api/warehouse/allocations` | Hasuni | To do |
+| 6 | `PATCH /api/warehouse/handovers/{handoverId}/receive` | Hasuni | Built (by Madusha; also does #7 for the handover) |
+| 7 | `POST /api/warehouse/allocations` | Hasuni | Done inside #6; a separate endpoint is only needed for changes |
 | 8 | `GET /api/agency/allocations` | Hasuni | Built (by Madusha) |
 | 8b | `POST /api/agency/allocations/{id}/review` | Madusha | Built |
 | 9 | `POST /api/shipment-trips` | Madusha | Built |
@@ -51,6 +51,9 @@ Status legend: **Built** = merged or in an open PR · **To do** = not started ·
 | `GET /api/agency/agents?activeOnly=` | The agency's agents (trip planner dropdown) |
 | `GET /api/agency/outlets?activeOnly=` | Shops in the agency's areas (trip stops) |
 | `GET /api/agency/stock?inStockOnly=` | The agency's stock with available quantity (trip items) |
+| `GET /api/manufacturer/agency-orders?status=` | Orders for the "send to warehouse" page (`CONFIRMED` = still sendable) |
+| `GET /api/manufacturer/warehouses` | Active warehouses a handover can go to |
+| `GET /api/warehouse/shipment-trips?status=` | Agency lorries coming to my warehouse (supervisor's pickup list) |
 | `GET /api/shipment-trips` | The agency's lorry trips |
 | `GET /api/trips?date=` | Delivery trips for a date, or all |
 | `GET /api/trips/{tripId}` | One delivery trip with stops and items |
@@ -207,6 +210,15 @@ Seed IDs: warehouse `WH-DEV-01` = `…0000000000b1` · agency `AG-DEV-01` = `…
 `status` optional: `DRAFT`, `SENT`, `RECEIVED`, `REJECTED`. `SENT` = waiting for the warehouse (**the alert**).
 **200:** list of handovers (shape as #4), newest first.
 **Errors:** 400 unknown status · 403 user has no warehouse.
+
+---
+
+### #6 `PATCH /api/warehouse/handovers/{handoverId}/receive`
+**Who:** `WAREHOUSE_ADMIN` · only a handover sent to **their** warehouse.
+**Body:** `scheduledDate` (not in the past), `pickupScheduledAt` (must fall on `scheduledDate`, Sri Lanka time), `loadingBay` (required, max 20 characters).
+**One transaction:** the handover goes `SENT` → `RECEIVED` (with who and when) · a `PUBLISHED` dispatch schedule is made · every agency order in the handover gets a `PENDING` allocation, with `allocatedQty` = the handover quantity.
+**200:** `{ handover, scheduleId, allocationIds }` · `handover` has the shape of #4 (each item also has `orderItemId`).
+**Errors:** 400 date in the past, pickup on another day, blank bay · 403 not a warehouse admin, or another warehouse's handover · 404 handover not found · 409 handover is not `SENT`, or an order already has an allocation.
 
 ---
 
@@ -386,6 +398,9 @@ Stops are in visit order.
 | `GET /api/agency/agents?activeOnly=` | `activeOnly` optional (default false) | `AgentSummaryResponse[]` | my agency, by name · `active` = account is ACTIVE |
 | `GET /api/agency/outlets?activeOnly=` | `activeOnly` optional (default false) | `OutletSummaryResponse[]` | shops in my agency's operational areas, by name |
 | `GET /api/agency/stock?inStockOnly=` | `inStockOnly` optional (default false) | `StockItemResponse[]` | my agency, by product name · `availableQuantity` = on hand − reserved, the figure `POST /api/trips` checks |
+| `GET /api/manufacturer/agency-orders?status=` | `status` optional (`DRAFT`, `CONFIRMED`, `HANDED_OVER`, …) | `AgencyOrderResponse[]` | `MANUFACTURING_ADMIN` · newest first · with `status=CONFIRMED` only orders that can still be sent (report has no handover, no allocation yet) · 400 unknown status |
+| `GET /api/manufacturer/warehouses` | — | `WarehouseSummaryResponse[]` | `MANUFACTURING_ADMIN` · active warehouses, by name |
+| `GET /api/warehouse/shipment-trips?status=` | `status` optional (`SCHEDULED`, `IN_TRANSIT`, `ARRIVED`, `CANCELLED`) | `WarehouseShipmentTripResponse[]` | `WAREHOUSE_ADMIN`, `WAREHOUSE_SUPERVISOR` · my warehouse only · soonest pickup first · 400 unknown status |
 | `GET /api/shipment-trips` | — | `ShipmentTripResponse[]` | my agency, newest first |
 | `GET /api/trips?date=` | `date` optional | `TripResponse[]` | my agency; all trips when no date |
 | `GET /api/trips/{tripId}` | — | `TripResponse` | agent: own trip only · manager: own agency · 403 / 404 |
@@ -396,6 +411,9 @@ Stops are in visit order.
 `AgentSummaryResponse`: `agentId, employeeCode, fullName, contactNumber, active`
 `OutletSummaryResponse`: `outletId, outletCode, outletName, areaId, areaName, address, contactNumber, latitude, longitude, active`
 `StockItemResponse`: `productId, productCode, productName, unitOfMeasure, quantityOnHand, quantityReserved, availableQuantity, reorderLevel`
+`AgencyOrderResponse`: `orderId, reportId, reportFileName, agencyId, agencyName, status, createdAt, items[]` · item: `orderItemId, productId, productName, requestedQty` (orders have no order code)
+`WarehouseSummaryResponse`: `warehouseId, warehouseCode, warehouseName, address`
+`WarehouseShipmentTripResponse`: `shipmentTripId, status, expectedPickupAt, dispatchAllocationId, allocationStatus, loadingBay, agencyId, agencyName, vehicleRegistrationNumber, vehicleType, driverName, driverLicenceNumber, items[]` · item: `allocationItemId, productId, productName, allocatedQty, loadedQty` · `expectedPickupAt` falls back to the allocation's pickup time
 
 ---
 

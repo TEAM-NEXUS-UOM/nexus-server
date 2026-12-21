@@ -1,6 +1,7 @@
 package com.nexus.nexus_server.shipment.repository;
 
 import com.nexus.nexus_server.shipment.entity.ShipmentTrip;
+import com.nexus.nexus_server.shipment.enums.ShipmentTripStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -26,4 +27,26 @@ public interface ShipmentTripRepository extends JpaRepository<ShipmentTrip, UUID
             ORDER BY t.createdAt DESC
             """)
     List<ShipmentTrip> findAllOfAgency(@Param("agencyId") UUID agencyId);
+
+    // The warehouse comes from the allocation's schedule; soonest pickup first
+    @Query("""
+            SELECT t FROM ShipmentTrip t
+            WHERE t.dispatchAllocationId IN (
+                SELECT a.dispatchAllocationId FROM DispatchAllocation a, DispatchSchedule s
+                WHERE a.scheduleId = s.scheduleId AND s.warehouseId = :warehouseId
+            )
+            ORDER BY t.expectedPickupAt ASC, t.createdAt ASC
+            """)
+    List<ShipmentTrip> findAllOfWarehouse(@Param("warehouseId") UUID warehouseId);
+
+    @Query("""
+            SELECT t FROM ShipmentTrip t
+            WHERE t.status = :status AND t.dispatchAllocationId IN (
+                SELECT a.dispatchAllocationId FROM DispatchAllocation a, DispatchSchedule s
+                WHERE a.scheduleId = s.scheduleId AND s.warehouseId = :warehouseId
+            )
+            ORDER BY t.expectedPickupAt ASC, t.createdAt ASC
+            """)
+    List<ShipmentTrip> findAllOfWarehouseByStatus(
+            @Param("warehouseId") UUID warehouseId, @Param("status") ShipmentTripStatus status);
 }
