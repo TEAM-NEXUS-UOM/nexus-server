@@ -1,0 +1,174 @@
+package com.nexus.nexus_server.shipment.service;
+
+import com.nexus.nexus_server.agency.entity.AgencyManager;
+import com.nexus.nexus_server.agency.entity.Driver;
+import com.nexus.nexus_server.agency.entity.Vehicle;
+import com.nexus.nexus_server.agency.enums.VehicleStatus;
+import com.nexus.nexus_server.agency.repository.AgencyManagerRepository;
+import com.nexus.nexus_server.agency.repository.DriverRepository;
+import com.nexus.nexus_server.agency.repository.VehicleRepository;
+import com.nexus.nexus_server.auth.entity.AppUser;
+import com.nexus.nexus_server.common.enums.Role;
+import com.nexus.nexus_server.common.exception.ConflictException;
+import com.nexus.nexus_server.security.CustomUserDetails;
+import com.nexus.nexus_server.shipment.dto.CreateShipmentTripRequest;
+import com.nexus.nexus_server.shipment.dto.ShipmentTripResponse;
+import com.nexus.nexus_server.shipment.entity.ShipmentTrip;
+import com.nexus.nexus_server.shipment.enums.ShipmentTripStatus;
+import com.nexus.nexus_server.shipment.repository.ShipmentTripRepository;
+import com.nexus.nexus_server.warehouse.entity.DispatchAllocation;
+import com.nexus.nexus_server.warehouse.enums.DispatchAllocationStatus;
+import com.nexus.nexus_server.warehouse.repository.DispatchAllocationRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class ShipmentTripServiceTest {
+
+    private static final UUID MANAGER_ID = UUID.fromString("00000000-0000-0000-0000-000000000005");
+    private static final UUID MY_AGENCY = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
+    private static final UUID OTHER_AGENCY = UUID.randomUUID();
+    private static final UUID ALLOCATION_ID = UUID.randomUUID();
+    private static final UUID VEHICLE_ID = UUID.randomUUID();
+    private static final UUID DRIVER_ID = UUID.randomUUID();
+
+    @Mock private ShipmentTripRepository shipmentTripRepository;
+    @Mock private DispatchAllocationRepository dispatchAllocationRepository;
+    @Mock private VehicleRepository vehicleRepository;
+    @Mock private DriverRepository driverRepository;
+    @Mock private AgencyManagerRepository agencyManagerRepository;
+
+    @InjectMocks private ShipmentTripService service;
+
+    // ---------- createShipmentTrip ----------
+
+    @Test
+    void createShipmentTrip_validRequest_schedulesTripAndBooksVehicle() {
+        Vehicle vehicle = vehicle(VehicleStatus.AVAILABLE);
+        givenManager();
+        when(dispatchAllocationRepository.findById(ALLOCATION_ID))
+                .thenReturn(Optional.of(allocation(MY_AGENCY, DispatchAllocationStatus.PENDING)));
+        when(shipmentTripRepository.existsByDispatchAllocationId(ALLOCATION_ID)).thenReturn(false);
+        when(vehicleRepository.findById(VEHICLE_ID)).thenReturn(Optional.of(vehicle));
+        when(driverRepository.findById(DRIVER_ID)).thenReturn(Optional.of(driver()));
+        when(shipmentTripRepository.save(any(ShipmentTrip.class))).thenAnswer(call -> call.getArgument(0));
+
+        ShipmentTripResponse response = service.createShipmentTrip(request(), managerUser());
+
+        assertEquals(ShipmentTripStatus.SCHEDULED, response.status());
+        assertEquals(MANAGER_ID, response.scheduledBy());
+        assertEquals(VehicleStatus.ON_TRIP, vehicle.getOperationalStatus());
+    }
+
+    @Test
+    void createShipmentTrip_allocationFromAnotherAgency_throwsAccessDenied() {
+        givenManager();
+        when(dispatchAllocationRepository.findById(ALLOCATION_ID))
+                .thenReturn(Optional.of(allocation(OTHER_AGENCY, DispatchAllocationStatus.PENDING)));
+
+        assertThrows(AccessDeniedException.class, () -> service.createShipmentTrip(request(), managerUser()));
+        verify(shipmentTripRepository, never()).save(any());
+    }
+
+    @Test
+    void createShipmentTrip_allocationAlreadyPickedUp_throwsConflict() {
+        givenManager();
+        when(dispatchAllocationRepository.findById(ALLOCATION_ID))
+                .thenReturn(Optional.of(allocation(MY_AGENCY, DispatchAllocationStatus.PICKED_UP)));
+
+        assertThrows(ConflictException.class, () -> service.createShipmentTrip(request(), managerUser()));
+    }
+
+    @Test
+    void createShipmentTrip_vehicleOnAnotherTrip_throwsConflict() {
+        givenManager();
+        when(dispatchAllocationRepository.findById(ALLOCATION_ID))
+                .thenReturn(Optional.of(allocation(MY_AGENCY, DispatchAllocationStatus.PENDING)));
+        when(shipmentTripRepository.existsByDispatchAllocationId(ALLOCATION_ID)).thenReturn(false);
+        when(vehicleRepository.findById(VEHICLE_ID)).thenReturn(Optional.of(vehicle(VehicleStatus.ON_TRIP)));
+
+        assertThrows(ConflictException.class, () -> service.createShipmentTrip(request(), managerUser()));
+    }
+
+    // ---------- markPickedUp ----------
+
+    @Test
+    void markPickedUp_scheduledTrip_becomesInTransit() {
+        ShipmentTrip trip = trip(ShipmentTripStatus.SCHEDULED);
+        when(shipmentTripRepository.findById(trip.getShipmentTripId())).thenReturn(Optional.of(trip));
+
+        service.markPickedUp(trip.getShipmentTripId());
+
+        assertEquals(ShipmentTripStatus.IN_TRANSIT, trip.getStatus());
+        assertNotNull(trip.getPickedUpAt());
+    }
+
+    @Test
+    void markPickedUp_tripAlreadyInTransit_throwsConflict() {
+        ShipmentTrip trip = trip(ShipmentTripStatus.IN_TRANSIT);
+        when(shipmentTripRepository.findById(trip.getShipmentTripId())).thenReturn(Optional.of(trip));
+
+        assertThrows(ConflictException.class, () -> service.markPickedUp(trip.getShipmentTripId()));
+    }
+
+    // ---------- test data helpers ----------
+
+    private void givenManager() {
+        AgencyManager manager = new AgencyManager();
+        manager.setUserId(MANAGER_ID);
+        manager.setAgencyId(MY_AGENCY);
+        when(agencyManagerRepository.findById(MANAGER_ID)).thenReturn(Optional.of(manager));
+    }
+
+    private CreateShipmentTripRequest request() {
+        return new CreateShipmentTripRequest(ALLOCATION_ID, VEHICLE_ID, DRIVER_ID, null);
+    }
+
+    private DispatchAllocation allocation(UUID agencyId, DispatchAllocationStatus status) {
+        DispatchAllocation allocation = new DispatchAllocation();
+        allocation.setDispatchAllocationId(ALLOCATION_ID);
+        allocation.setAgencyId(agencyId);
+        allocation.setStatus(status);
+        return allocation;
+    }
+
+    private Vehicle vehicle(VehicleStatus status) {
+        Vehicle vehicle = new Vehicle();
+        vehicle.setVehicleId(VEHICLE_ID);
+        vehicle.setAgencyId(MY_AGENCY);
+        vehicle.setOperationalStatus(status);
+        return vehicle;
+    }
+
+    private Driver driver() {
+        Driver driver = new Driver();
+        driver.setDriverId(DRIVER_ID);
+        driver.setAgencyId(MY_AGENCY);
+        return driver;
+    }
+
+    private ShipmentTrip trip(ShipmentTripStatus status) {
+        ShipmentTrip trip = new ShipmentTrip();
+        trip.setShipmentTripId(UUID.randomUUID());
+        trip.setStatus(status);
+        return trip;
+    }
+
+    private CustomUserDetails managerUser() {
+        AppUser user = new AppUser();
+        user.setUserId(MANAGER_ID);
+        user.setRole(Role.AGENCY_MANAGER);
+        return new CustomUserDetails(user);
+    }
+}
