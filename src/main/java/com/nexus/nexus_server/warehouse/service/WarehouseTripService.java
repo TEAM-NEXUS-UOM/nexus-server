@@ -5,6 +5,8 @@ import com.nexus.nexus_server.agency.entity.Driver;
 import com.nexus.nexus_server.agency.entity.Vehicle;
 import com.nexus.nexus_server.agency.repository.DriverRepository;
 import com.nexus.nexus_server.agency.repository.VehicleRepository;
+import com.nexus.nexus_server.agent.entity.Agent;
+import com.nexus.nexus_server.agent.repository.AgentRepository;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrderItem;
 import com.nexus.nexus_server.manufacturer.repository.AgencyOrderItemRepository;
 import com.nexus.nexus_server.manufacturer.repository.AgencyRepository;
@@ -24,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -40,6 +43,7 @@ public class WarehouseTripService {
     private final AgencyRepository agencyRepository;
     private final VehicleRepository vehicleRepository;
     private final DriverRepository driverRepository;
+    private final AgentRepository agentRepository;
     private final WarehouseContextService warehouseContextService;
 
     public WarehouseTripService(
@@ -50,6 +54,7 @@ public class WarehouseTripService {
             AgencyRepository agencyRepository,
             VehicleRepository vehicleRepository,
             DriverRepository driverRepository,
+            AgentRepository agentRepository,
             WarehouseContextService warehouseContextService
     ) {
         this.shipmentTripRepository = shipmentTripRepository;
@@ -59,6 +64,7 @@ public class WarehouseTripService {
         this.agencyRepository = agencyRepository;
         this.vehicleRepository = vehicleRepository;
         this.driverRepository = driverRepository;
+        this.agentRepository = agentRepository;
         this.warehouseContextService = warehouseContextService;
     }
 
@@ -85,6 +91,9 @@ public class WarehouseTripService {
         Map<UUID, Driver> driverById = byId(
                 driverRepository.findAllById(trips.stream().map(ShipmentTrip::getDriverId).distinct().toList()),
                 Driver::getDriverId);
+        Map<UUID, Agent> agentById = byId(
+                agentRepository.findAllById(trips.stream().map(ShipmentTrip::getAgentId).filter(Objects::nonNull).distinct().toList()),
+                Agent::getUserId);
         Map<UUID, List<WarehouseShipmentTripItemResponse>> itemsByAllocation = loadItems(allocationIds);
 
         return trips.stream()
@@ -96,6 +105,7 @@ public class WarehouseTripService {
                             agencyById.get(allocation.getAgencyId()).getAgencyName(),
                             vehicleById.get(trip.getVehicleId()),
                             driverById.get(trip.getDriverId()),
+                            agentName(agentById.get(trip.getAgentId())),
                             itemsByAllocation.getOrDefault(allocation.getDispatchAllocationId(), List.of()));
                 })
                 .toList();
@@ -118,6 +128,10 @@ public class WarehouseTripService {
                             item.getAllocatedQty(),
                             item.getLoadedQty());
                 }, Collectors.toList())));
+    }
+
+    private static String agentName(Agent agent) {
+        return agent == null ? null : agent.getUser().getFullName();
     }
 
     private static <T> Map<UUID, T> byId(List<T> rows, Function<T, UUID> idOf) {

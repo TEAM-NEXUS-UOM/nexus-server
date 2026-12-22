@@ -22,6 +22,7 @@ public final class WarehouseTripMapper {
             String agencyName,
             Vehicle vehicle,
             Driver driver,
+            String agentName,
             List<WarehouseShipmentTripItemResponse> items
     ) {
         return new WarehouseShipmentTripResponse(
@@ -38,6 +39,7 @@ public final class WarehouseTripMapper {
                 vehicle.getVehicleType(),
                 driver.getFullName(),
                 driver.getLicenceNumber(),
+                agentName,
                 items
         );
     }

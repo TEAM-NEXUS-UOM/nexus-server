@@ -22,6 +22,8 @@ public record WarehouseShipmentTripResponse(
         VehicleType vehicleType,
         String driverName,
         String driverLicenceNumber,
+        // Null for lorry trips made before agents were added
+        String agentName,
         List<WarehouseShipmentTripItemResponse> items
 ) {
 }

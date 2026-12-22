@@ -62,7 +62,7 @@ Status legend: **Built** = merged or in an open PR · **To do** = not started ·
 
 | Endpoint | Owner |
 |---|---|
-| `POST /api/shipment-trips` + `agentId` (creates the pass) | Madusha |
+| `POST /api/shipment-trips` creates the vehicle pass (`agentId` is done) | Madusha |
 | `GET /api/shipment-trips/{id}/pass` | Madusha |
 | `GET /api/warehouse/vehicle-passes` | Hasuni |
 | `PATCH /api/warehouse/vehicle-passes/{id}/issue` | Hasuni |
@@ -278,6 +278,7 @@ Seed IDs: warehouse `WH-DEV-01` = `…0000000000b1` · agency `AG-DEV-01` = `…
   "dispatchAllocationId": "uuid",
   "vehicleId": "uuid",
   "driverId": "uuid",
+  "agentId": "uuid",
   "expectedPickupAt": "2026-12-22T09:00:00+05:30"
 }
 ```
@@ -286,10 +287,10 @@ Seed IDs: warehouse `WH-DEV-01` = `…0000000000b1` · agency `AG-DEV-01` = `…
 **201**
 ```json
 { "shipmentTripId": "uuid", "dispatchAllocationId": "uuid", "vehicleId": "uuid", "driverId": "uuid",
-  "scheduledBy": "uuid", "status": "SCHEDULED", "expectedPickupAt": "…", "pickedUpAt": null, "arrivedAt": null }
+  "agentId": "uuid", "scheduledBy": "uuid", "status": "SCHEDULED", "expectedPickupAt": "…", "pickedUpAt": null, "arrivedAt": null }
 ```
-**Rules:** allocation, vehicle and driver belong to my agency · allocation is `PENDING`, `ACCEPTED` or `READY_FOR_PICKUP` · one lorry per allocation · vehicle active and `AVAILABLE` · driver active.
-**Errors:** 400 missing field / date in the past · 403 another agency · 404 not found · 409 allocation not sendable, lorry already scheduled, vehicle not available, driver inactive.
+**Rules:** allocation, vehicle, driver and agent belong to my agency · allocation is `PENDING`, `ACCEPTED` or `READY_FOR_PICKUP` · one lorry per allocation · vehicle active and `AVAILABLE` · driver active · agent account `ACTIVE`.
+**Errors:** 400 missing field / date in the past · 403 another agency · 404 not found · 409 allocation not sendable, lorry already scheduled, vehicle not available, driver inactive, agent inactive.
 
 ---
 

@@ -1,5 +1,8 @@
 package com.nexus.nexus_server.warehouse.service;
 
+import com.nexus.nexus_server.agent.entity.Agent;
+import com.nexus.nexus_server.agent.repository.AgentRepository;
+import com.nexus.nexus_server.auth.entity.AppUser;
 import com.nexus.nexus_server.agency.entity.Agency;
 import com.nexus.nexus_server.agency.entity.Driver;
 import com.nexus.nexus_server.agency.entity.Vehicle;
@@ -55,6 +58,7 @@ class WarehouseTripServiceTest {
     @Mock private AgencyRepository agencyRepository;
     @Mock private VehicleRepository vehicleRepository;
     @Mock private DriverRepository driverRepository;
+    @Mock private AgentRepository agentRepository;
     @Mock private WarehouseAdminRepository warehouseAdminRepository;
     @Mock private WarehouseSupervisorRepository warehouseSupervisorRepository;
 
@@ -64,7 +68,7 @@ class WarehouseTripServiceTest {
     void setUp() {
         service = new WarehouseTripService(shipmentTripRepository, dispatchAllocationRepository,
                 dispatchAllocationItemRepository, agencyOrderItemRepository, agencyRepository,
-                vehicleRepository, driverRepository,
+                vehicleRepository, driverRepository, agentRepository,
                 new WarehouseContextService(warehouseAdminRepository, warehouseSupervisorRepository));
     }
 
@@ -80,6 +84,7 @@ class WarehouseTripServiceTest {
         trip.setDispatchAllocationId(allocationId);
         trip.setVehicleId(UUID.randomUUID());
         trip.setDriverId(UUID.randomUUID());
+        trip.setAgentId(UUID.randomUUID());
         trip.setStatus(ShipmentTripStatus.SCHEDULED);
         when(shipmentTripRepository.findAllOfWarehouseByStatus(WAREHOUSE_ID, ShipmentTripStatus.SCHEDULED))
                 .thenReturn(List.of(trip));
@@ -109,6 +114,13 @@ class WarehouseTripServiceTest {
         driver.setLicenceNumber("B5544332");
         when(driverRepository.findAllById(anyCollection())).thenReturn(List.of(driver));
 
+        AppUser agentUser = new AppUser();
+        agentUser.setFullName("Dev Agent");
+        Agent agent = new Agent();
+        agent.setUserId(trip.getAgentId());
+        agent.setUser(agentUser);
+        when(agentRepository.findAllById(anyCollection())).thenReturn(List.of(agent));
+
         Product product = new Product();
         product.setProductId(UUID.randomUUID());
         product.setProductName("Yoghurt");
@@ -130,6 +142,7 @@ class WarehouseTripServiceTest {
         assertEquals("Dev Agency", response.agencyName());
         assertEquals("WP CA-5566", response.vehicleRegistrationNumber());
         assertEquals("Kamal Silva", response.driverName());
+        assertEquals("Dev Agent", response.agentName());
         assertEquals("BAY-05", response.loadingBay());
         assertEquals(slot, response.expectedPickupAt());
         assertEquals("Yoghurt", response.items().get(0).productName());

@@ -11,6 +11,7 @@ public record ShipmentTripResponse(
         UUID dispatchAllocationId,
         UUID vehicleId,
         UUID driverId,
+        UUID agentId,
         UUID scheduledBy,
         ShipmentTripStatus status,
         OffsetDateTime expectedPickupAt,
