@@ -1,5 +1,8 @@
 
-INSERT INTO product (product_id, product_code, product_name, description, unit_of_measure, unit_weight_kg, is_active)
+INSERT INTO product (
+    product_id, product_code, product_name, description,
+    unit_of_measure, unit_weight_kg, is_active
+)
 VALUES
 ('20100000-0000-4000-8000-000000000001', 'PRD-001', 'Milk Powder 400g', 'Milk powder packet - 400g', 'PACK', 0.400, TRUE),
 ('20100000-0000-4000-8000-000000000002', 'PRD-002', 'Milk Powder 1kg', 'Milk powder packet - 1kg', 'PACK', 1.000, TRUE),
@@ -14,14 +17,18 @@ VALUES
 ON CONFLICT DO NOTHING;
 
 
-INSERT INTO sap_report (report_id, uploaded_by, file_name, file_path, report_date, status)
+INSERT INTO sap_report (
+    report_id, uploaded_by, file_name, file_path, report_date, status
+)
 VALUES
 ('20200000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000002', 'SAP_Report_December_2026_03.xlsx', '/dev-seed/sap/SAP_Report_December_2026_03.xlsx', '2026-12-06', 'IN_PROGRESS'),
 ('20200000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000002', 'SAP_Report_November_2026_02.xlsx', '/dev-seed/sap/SAP_Report_November_2026_02.xlsx', '2026-11-28', 'ACCEPTED')
 ON CONFLICT DO NOTHING;
 
 
-INSERT INTO sap_report_item (report_item_id, report_id, product_id, agency_id, quantity, due_payment)
+INSERT INTO sap_report_item (
+    report_item_id, report_id, product_id, agency_id, quantity, due_payment
+)
 VALUES
 ('20300000-0000-4000-8000-000000000001', '20200000-0000-4000-8000-000000000001', '20100000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-0000000000a1', 120, 30000.00),
 ('20300000-0000-4000-8000-000000000002', '20200000-0000-4000-8000-000000000001', '20100000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-0000000000a1', 200, 24000.00),
@@ -36,14 +43,18 @@ VALUES
 ON CONFLICT DO NOTHING;
 
 
-INSERT INTO agency_order (order_id, report_id, agency_id, created_by, status)
+INSERT INTO agency_order (
+    order_id, report_id, agency_id, created_by, status
+)
 VALUES
 ('20600000-0000-4000-8000-000000000001', '20200000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000002', 'CONFIRMED'),
 ('20600000-0000-4000-8000-000000000002', '20200000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000002', 'HANDED_OVER')
 ON CONFLICT DO NOTHING;
 
 
-INSERT INTO agency_order_item (order_item_id, order_id, product_id, requested_qty, allocated_qty)
+INSERT INTO agency_order_item (
+    order_item_id, order_id, product_id, requested_qty, allocated_qty
+)
 VALUES
 ('20700000-0000-4000-8000-000000000001', '20600000-0000-4000-8000-000000000001', '20100000-0000-4000-8000-000000000001', 120, 120),
 ('20700000-0000-4000-8000-000000000002', '20600000-0000-4000-8000-000000000001', '20100000-0000-4000-8000-000000000002', 200, 180),
@@ -58,17 +69,49 @@ VALUES
 ON CONFLICT DO NOTHING;
 
 
-INSERT INTO warehouse_handover (handover_id, handover_reference, report_id, warehouse_id, handed_over_by, received_by, status, sent_at, received_at)
+INSERT INTO warehouse_handover (
+    handover_id, handover_reference, report_id, warehouse_id,
+    handed_over_by, received_by, status, sent_at, received_at
+)
 VALUES
 ('20800000-0000-4000-8000-000000000001', 'WH-DEV-HO-002', '20200000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003', 'RECEIVED', '2026-11-29 09:00:00+05:30', '2026-11-29 11:00:00+05:30')
 ON CONFLICT DO NOTHING;
 
 
-INSERT INTO warehouse_handover_item (handover_item_id, handover_id, order_item_id, quantity)
+INSERT INTO warehouse_handover_item (
+    handover_item_id, handover_id, order_item_id, quantity
+)
 VALUES
 ('20900000-0000-4000-8000-000000000001', '20800000-0000-4000-8000-000000000001', '20700000-0000-4000-8000-000000000006', 80),
 ('20900000-0000-4000-8000-000000000002', '20800000-0000-4000-8000-000000000001', '20700000-0000-4000-8000-000000000007', 100),
 ('20900000-0000-4000-8000-000000000003', '20800000-0000-4000-8000-000000000001', '20700000-0000-4000-8000-000000000008', 60),
 ('20900000-0000-4000-8000-000000000004', '20800000-0000-4000-8000-000000000001', '20700000-0000-4000-8000-000000000009', 90),
 ('20900000-0000-4000-8000-000000000005', '20800000-0000-4000-8000-000000000001', '20700000-0000-4000-8000-000000000010', 150)
+ON CONFLICT DO NOTHING;
+
+-- -----------------------------------------------------------------------------
+-- Demo flow: a third order for AG-DEV-01, handed over and not yet collected.
+-- Used to test POST /api/shipment-trips and the rest of the delivery flow.
+-- Needs its own SAP report: one order per report per agency (uq_agency_order_report_agency).
+-- -----------------------------------------------------------------------------
+INSERT INTO sap_report (
+    report_id, uploaded_by, file_name, file_path, report_date, status
+)
+VALUES
+('20200000-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000002', 'SAP_Report_December_2026_04.xlsx', '/dev-seed/sap/SAP_Report_December_2026_04.xlsx', '2026-12-20', 'ACCEPTED')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO agency_order (
+    order_id, report_id, agency_id, created_by, status
+)
+VALUES
+('20600000-0000-4000-8000-000000000003', '20200000-0000-4000-8000-000000000003', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000002', 'HANDED_OVER')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO agency_order_item (
+    order_item_id, order_id, product_id, requested_qty, allocated_qty
+)
+VALUES
+('20700000-0000-4000-8000-000000000011', '20600000-0000-4000-8000-000000000003', '20100000-0000-4000-8000-000000000001', 50, 50),
+('20700000-0000-4000-8000-000000000012', '20600000-0000-4000-8000-000000000003', '20100000-0000-4000-8000-000000000002', 40, 40)
 ON CONFLICT DO NOTHING;

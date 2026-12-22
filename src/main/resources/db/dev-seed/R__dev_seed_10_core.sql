@@ -1,6 +1,6 @@
 INSERT INTO app_user (user_id, full_name, email, password_hash, role, account_status)
 VALUES ('00000000-0000-0000-0000-000000000001', 'Dev Super Admin', 'superadmin@nexus.lk',
-        '$2a$10$Zn/s1M3G4aywjtwtehA.Hu4E/KN/7HEW2EOfHrmfnmtxq4RlWdRE.', 'SUPER_ADMIN', 'ACTIVE')
+        '$2a$10$xvczNZ6JYN03mxNz.X7GqurPvYeQSJFLIlszbsOtHhXeDjjxpJJ12', 'SUPER_ADMIN', 'ACTIVE')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO super_admin (user_id, role)
@@ -9,7 +9,7 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO app_user (user_id, full_name, email, password_hash, role, account_status, created_by)
 VALUES ('00000000-0000-0000-0000-000000000002', 'Dev Manufacturing Admin', 'mfgadmin@nexus.lk',
-        '$2a$10$Zn/s1M3G4aywjtwtehA.Hu4E/KN/7HEW2EOfHrmfnmtxq4RlWdRE.', 'MANUFACTURING_ADMIN', 'ACTIVE',
+        '$2a$10$xvczNZ6JYN03mxNz.X7GqurPvYeQSJFLIlszbsOtHhXeDjjxpJJ12', 'MANUFACTURING_ADMIN', 'ACTIVE',
         '00000000-0000-0000-0000-000000000001')
 ON CONFLICT DO NOTHING;
 
@@ -29,7 +29,7 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO app_user (user_id, full_name, email, password_hash, role, account_status)
 VALUES ('00000000-0000-0000-0000-000000000003', 'Dev Warehouse Admin', 'warehouseadmin@nexus.lk',
-        '$2a$10$Zn/s1M3G4aywjtwtehA.Hu4E/KN/7HEW2EOfHrmfnmtxq4RlWdRE.', 'WAREHOUSE_ADMIN', 'ACTIVE')
+        '$2a$10$xvczNZ6JYN03mxNz.X7GqurPvYeQSJFLIlszbsOtHhXeDjjxpJJ12', 'WAREHOUSE_ADMIN', 'ACTIVE')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO warehouse_admin (user_id, role, warehouse_id)
@@ -38,7 +38,7 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO app_user (user_id, full_name, email, password_hash, role, account_status)
 VALUES ('00000000-0000-0000-0000-000000000004', 'Dev Warehouse Supervisor', 'supervisor@nexus.lk',
-        '$2a$10$Zn/s1M3G4aywjtwtehA.Hu4E/KN/7HEW2EOfHrmfnmtxq4RlWdRE.', 'WAREHOUSE_SUPERVISOR', 'ACTIVE')
+        '$2a$10$xvczNZ6JYN03mxNz.X7GqurPvYeQSJFLIlszbsOtHhXeDjjxpJJ12', 'WAREHOUSE_SUPERVISOR', 'ACTIVE')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO warehouse_supervisor (user_id, role, warehouse_id)
@@ -47,7 +47,7 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO app_user (user_id, full_name, email, password_hash, role, account_status)
 VALUES ('00000000-0000-0000-0000-000000000005', 'Dev Agency Manager', 'agencymanager@nexus.lk',
-        '$2a$10$Zn/s1M3G4aywjtwtehA.Hu4E/KN/7HEW2EOfHrmfnmtxq4RlWdRE.', 'AGENCY_MANAGER', 'ACTIVE')
+        '$2a$10$xvczNZ6JYN03mxNz.X7GqurPvYeQSJFLIlszbsOtHhXeDjjxpJJ12', 'AGENCY_MANAGER', 'ACTIVE')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO agency_manager (user_id, role, agency_id)
@@ -56,7 +56,7 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO app_user (user_id, full_name, email, password_hash, role, account_status)
 VALUES ('00000000-0000-0000-0000-000000000006', 'Dev Agent', 'agent@nexus.lk',
-        '$2a$10$Zn/s1M3G4aywjtwtehA.Hu4E/KN/7HEW2EOfHrmfnmtxq4RlWdRE.', 'AGENT', 'ACTIVE')
+        '$2a$10$xvczNZ6JYN03mxNz.X7GqurPvYeQSJFLIlszbsOtHhXeDjjxpJJ12', 'AGENT', 'ACTIVE')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO agent (user_id, role, agency_id, employee_code)

@@ -54,3 +54,16 @@ VALUES
 ('30700000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000005', 4, 'Dispatch was on time and the stock was correctly packed.', NULL, NULL, 'PENDING', NULL),
 ('30700000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000005', 3, 'One product quantity needed clarification.', 'Thank you. The allocation was reviewed with the warehouse team.', '00000000-0000-0000-0000-000000000002', 'RESPONDED', '2026-12-09 15:00:00+05:30')
 ON CONFLICT DO NOTHING;
+
+-- 308b: demo flow allocation for order 3 (manufacturer file 20). PENDING and with
+-- no shipment_trip, so an agency lorry can still be sent (POST /api/shipment-trips).
+INSERT INTO dispatch_allocation (dispatch_allocation_id, schedule_id, order_id, agency_id, pickup_scheduled_at, loading_bay, status, notes)
+VALUES
+('30200000-0000-4000-8000-000000000003', '30100000-0000-4000-8000-000000000001', '20600000-0000-4000-8000-000000000003', '00000000-0000-0000-0000-0000000000a1', '2026-12-22 09:00:00+05:30', 'BAY-03', 'PENDING', 'Demo flow allocation waiting for an agency lorry.')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO dispatch_allocation_item (allocation_item_id, dispatch_allocation_id, order_item_id, allocated_qty, loaded_qty, received_qty)
+VALUES
+('30300000-0000-4000-8000-000000000004', '30200000-0000-4000-8000-000000000003', '20700000-0000-4000-8000-000000000011', 50, NULL, NULL),
+('30300000-0000-4000-8000-000000000005', '30200000-0000-4000-8000-000000000003', '20700000-0000-4000-8000-000000000012', 40, NULL, NULL)
+ON CONFLICT DO NOTHING;
