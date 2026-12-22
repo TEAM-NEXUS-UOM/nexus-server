@@ -1,114 +1,132 @@
 package com.nexus.nexus_server.warehouse.service;
+
+import com.nexus.nexus_server.common.exception.BadRequestException;
+import com.nexus.nexus_server.common.exception.ConflictException;
+import com.nexus.nexus_server.common.exception.ResourceNotFoundException;
+import com.nexus.nexus_server.manufacturer.service.OrderAllocationService;
 import com.nexus.nexus_server.security.CustomUserDetails;
 import com.nexus.nexus_server.warehouse.dto.CreateWarehouseAllocationRequest;
-import com.nexus.nexus_server.warehouse.dto.PickupConfirmationRequest;
-
-
-import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.nexus.nexus_server.warehouse.dto.CreateWarehouseAllocationRequest.AllocationLine;
+import com.nexus.nexus_server.warehouse.dto.WarehouseAllocationResponse;
+import com.nexus.nexus_server.warehouse.entity.DispatchAllocation;
+import com.nexus.nexus_server.warehouse.entity.DispatchAllocationItem;
+import com.nexus.nexus_server.warehouse.entity.DispatchSchedule;
+import com.nexus.nexus_server.warehouse.entity.WarehouseAdmin;
+import com.nexus.nexus_server.warehouse.enums.DispatchAllocationStatus;
+import com.nexus.nexus_server.warehouse.repository.DispatchAllocationItemRepository;
+import com.nexus.nexus_server.warehouse.repository.DispatchAllocationRepository;
+import com.nexus.nexus_server.warehouse.repository.DispatchScheduleRepository;
+import com.nexus.nexus_server.warehouse.repository.WarehouseAdminRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
-import java.util.*;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** The warehouse admin sets the goods of one agency order aside, ready for the agency to review. */
 @Service
 public class WarehouseFlowService {
- private final JdbcTemplate jdbc;
- public WarehouseFlowService(JdbcTemplate jdbc){this.jdbc=jdbc;}
 
- public List<Map<String,Object>> getHandovers(CustomUserDetails user){
-  UUID wh=warehouseAdminId(user.getUserId());
-  return jdbc.queryForList("""
-   SELECT h.handover_id,h.handover_reference,h.report_id,h.warehouse_id,h.handed_over_by,
-   h.received_by,h.status,h.sent_at,h.received_at,h.created_at,
-   COALESCE(jsonb_agg(jsonb_build_object('handoverItemId',hi.handover_item_id,
-   'orderItemId',hi.order_item_id,'quantity',hi.quantity)) FILTER(WHERE hi.handover_item_id IS NOT NULL),'[]'::jsonb) items
-   FROM warehouse_handover h LEFT JOIN warehouse_handover_item hi ON hi.handover_id=h.handover_id
-   WHERE h.warehouse_id=? AND h.status IN('SENT','RECEIVED')
-   GROUP BY h.handover_id ORDER BY h.sent_at DESC NULLS LAST,h.created_at DESC
-   """,wh);
- }
+    private final WarehouseAdminRepository warehouseAdminRepository;
+    private final DispatchScheduleRepository dispatchScheduleRepository;
+    private final DispatchAllocationRepository dispatchAllocationRepository;
+    private final DispatchAllocationItemRepository dispatchAllocationItemRepository;
+    private final OrderAllocationService orderAllocationService;
 
- @Transactional
- public Map<String,Object> receiveHandover(UUID id,CustomUserDetails user){
-  UUID wh=warehouseAdminId(user.getUserId());
-  int n=jdbc.update("UPDATE warehouse_handover SET status='RECEIVED',received_by=?,received_at=now() WHERE handover_id=? AND warehouse_id=? AND status='SENT'",user.getUserId(),id,wh);
-  if(n==0){
-   Integer c=jdbc.queryForObject("SELECT count(*) FROM warehouse_handover WHERE handover_id=? AND warehouse_id=?",Integer.class,id,wh);
-   if(c==null||c==0)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Handover not found for this warehouse");
-   throw new ResponseStatusException(HttpStatus.CONFLICT,"Only SENT handovers can be received");
-  }
-  return jdbc.queryForMap("SELECT handover_id,handover_reference,status,received_by,received_at FROM warehouse_handover WHERE handover_id=?",id);
- }
+    public WarehouseFlowService(
+            WarehouseAdminRepository warehouseAdminRepository,
+            DispatchScheduleRepository dispatchScheduleRepository,
+            DispatchAllocationRepository dispatchAllocationRepository,
+            DispatchAllocationItemRepository dispatchAllocationItemRepository,
+            OrderAllocationService orderAllocationService
+    ) {
+        this.warehouseAdminRepository = warehouseAdminRepository;
+        this.dispatchScheduleRepository = dispatchScheduleRepository;
+        this.dispatchAllocationRepository = dispatchAllocationRepository;
+        this.dispatchAllocationItemRepository = dispatchAllocationItemRepository;
+        this.orderAllocationService = orderAllocationService;
+    }
 
- @Transactional
- public Map<String,Object> createAllocation(CreateWarehouseAllocationRequest r,CustomUserDetails user){
-  UUID wh=warehouseAdminId(user.getUserId());
-  Integer ok=jdbc.queryForObject("SELECT count(*) FROM dispatch_schedule ds JOIN warehouse_handover h ON h.handover_id=ds.handover_id WHERE ds.schedule_id=? AND ds.warehouse_id=? AND h.status='RECEIVED'",Integer.class,r.scheduleId(),wh);
-  if(ok==null||ok==0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Schedule must belong to your warehouse and its handover must be RECEIVED");
-  ok=jdbc.queryForObject("SELECT count(*) FROM agency_order WHERE order_id=? AND agency_id=? AND status IN('CONFIRMED','HANDED_OVER')",Integer.class,r.orderId(),r.agencyId());
-  if(ok==null||ok==0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Order and agency do not match or order is not ready for allocation");
-  ok=jdbc.queryForObject("SELECT count(*) FROM dispatch_allocation WHERE order_id=?",Integer.class,r.orderId());
-  if(ok!=null&&ok>0)throw new ResponseStatusException(HttpStatus.CONFLICT,"An allocation already exists for this order");
-  UUID allocation=UUID.randomUUID();
-  jdbc.update("INSERT INTO dispatch_allocation(dispatch_allocation_id,schedule_id,order_id,agency_id,pickup_scheduled_at,loading_bay,status,notes) VALUES(?,?,?,?,?,?,'PENDING',?)",allocation,r.scheduleId(),r.orderId(),r.agencyId(),r.pickupScheduledAt(),r.loadingBay(),r.notes());
-  for(var line:r.items()){
-   ok = jdbc.queryForObject("""
-        SELECT COUNT(*)
-        FROM agency_order_item aoi
-        JOIN warehouse_handover_item hi
-            ON hi.order_item_id = aoi.order_item_id
-        JOIN dispatch_schedule ds
-            ON ds.handover_id = hi.handover_id
-        WHERE aoi.order_item_id = ?
-          AND aoi.order_id = ?
-          AND aoi.requested_qty >= ?
-          AND hi.quantity >= ?
-          AND ds.schedule_id = ?
-        """,
-        Integer.class,
-        line.orderItemId(),
-        r.orderId(),
-        line.allocatedQty(),
-        line.allocatedQty(),
-        r.scheduleId());
-                 
-    
-   if(ok==null||ok==0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Allocation item is not part of this order or exceeds requested quantity");
-   jdbc.update("INSERT INTO dispatch_allocation_item(allocation_item_id,dispatch_allocation_id,order_item_id,allocated_qty) VALUES(?,?,?,?)",UUID.randomUUID(),allocation,line.orderItemId(),line.allocatedQty());
-   jdbc.update("UPDATE agency_order_item SET allocated_qty=? WHERE order_item_id=?",line.allocatedQty(),line.orderItemId());
-  }
-  return jdbc.queryForMap("SELECT dispatch_allocation_id,schedule_id,order_id,agency_id,pickup_scheduled_at,loading_bay,status,notes,created_at FROM dispatch_allocation WHERE dispatch_allocation_id=?",allocation);
- }
+    /** One transaction: a PENDING allocation with its items, and the allocated quantities on the order. */
+    @Transactional
+    public WarehouseAllocationResponse createAllocation(
+            CreateWarehouseAllocationRequest request,
+            CustomUserDetails user
+    ) {
+        WarehouseAdmin admin = warehouseAdminRepository.findById(user.getUserId())
+                .orElseThrow(() -> new AccessDeniedException("Only a warehouse admin can create allocations"));
+        DispatchSchedule schedule = dispatchScheduleRepository.findById(request.scheduleId())
+                .orElseThrow(() -> new ResourceNotFoundException("Dispatch schedule not found"));
+        if (!admin.getWarehouseId().equals(schedule.getWarehouseId())) {
+            throw new AccessDeniedException("Dispatch schedule belongs to another warehouse");
+        }
 
- public List<Map<String,Object>> getAgencyAllocations(CustomUserDetails user){
-  UUID agency=jdbc.query("SELECT agency_id FROM agency_manager WHERE user_id=?",rs->rs.next()?rs.getObject(1,UUID.class):null,user.getUserId());
-  if(agency==null)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"No agency is assigned to this user");
-  return jdbc.queryForList("""
-   SELECT da.dispatch_allocation_id,da.schedule_id,da.order_id,da.agency_id,da.pickup_scheduled_at,da.loading_bay,
-   da.status,da.notes,da.created_at,
-   COALESCE(jsonb_agg(jsonb_build_object('allocationItemId',dai.allocation_item_id,'orderItemId',dai.order_item_id,
-   'productId',aoi.product_id,'allocatedQty',dai.allocated_qty,'loadedQty',dai.loaded_qty,'receivedQty',dai.received_qty))
-   FILTER(WHERE dai.allocation_item_id IS NOT NULL),'[]'::jsonb) items
-   FROM dispatch_allocation da LEFT JOIN dispatch_allocation_item dai ON dai.dispatch_allocation_id=da.dispatch_allocation_id
-   LEFT JOIN agency_order_item aoi ON aoi.order_item_id=dai.order_item_id
-   WHERE da.agency_id=? GROUP BY da.dispatch_allocation_id ORDER BY da.created_at DESC
-   """,agency);
- }
+        Map<UUID, Integer> qtyByOrderItemId = toQtyMap(request.items());
+        requireNoExistingAllocation(request.orderId());
+        orderAllocationService.recordAllocatedQuantities(
+                schedule.getHandoverId(), request.orderId(), request.agencyId(), qtyByOrderItemId);
 
- @Transactional
- public Map<String,Object> confirmPickup(UUID tripId,PickupConfirmationRequest r,CustomUserDetails user){
-  UUID wh=warehouseSupervisorId(user.getUserId());
-  Map<String,Object> trip;
-  try{trip=jdbc.queryForMap("SELECT st.shipment_trip_id,st.status FROM shipment_trip st JOIN dispatch_allocation da ON da.dispatch_allocation_id=st.dispatch_allocation_id JOIN dispatch_schedule ds ON ds.schedule_id=da.schedule_id WHERE st.shipment_trip_id=? AND ds.warehouse_id=?",tripId,wh);}
-  catch(org.springframework.dao.EmptyResultDataAccessException e){throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Shipment trip not found for this warehouse");}
-  if(!"LOADED".equals(String.valueOf(trip.get("status"))))throw new ResponseStatusException(HttpStatus.CONFLICT,"Pickup can only be confirmed after the trip is LOADED");
-  Integer duplicate=jdbc.queryForObject("SELECT count(*) FROM pickup_confirmation WHERE shipment_trip_id=?",Integer.class,tripId);
-  if(duplicate!=null&&duplicate>0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Pickup has already been confirmed");
-  jdbc.update("INSERT INTO pickup_confirmation(pickup_confirmation_id,shipment_trip_id,confirmed_by,signature_url,remarks) VALUES(?,?,?,?,?)",UUID.randomUUID(),tripId,user.getUserId(),r.signatureUrl(),r.remarks());
-  jdbc.update("UPDATE shipment_trip SET status='IN_TRANSIT',picked_up_at=now(),updated_at=now() WHERE shipment_trip_id=?",tripId);
-  return jdbc.queryForMap("SELECT pickup_confirmation_id,shipment_trip_id,confirmed_by,confirmed_at,signature_url,remarks FROM pickup_confirmation WHERE shipment_trip_id=?",tripId);
- }
- private UUID warehouseAdminId(UUID id){UUID v=jdbc.query("SELECT warehouse_id FROM warehouse_admin WHERE user_id=?",rs->rs.next()?rs.getObject(1,UUID.class):null,id);if(v==null)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"No warehouse assignment found for this admin");return v;}
- private UUID warehouseSupervisorId(UUID id){UUID v=jdbc.query("SELECT warehouse_id FROM warehouse_supervisor WHERE user_id=?",rs->rs.next()?rs.getObject(1,UUID.class):null,id);if(v==null)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"No warehouse assignment found for this supervisor");return v;}
+        DispatchAllocation allocation = new DispatchAllocation();
+        allocation.setScheduleId(schedule.getScheduleId());
+        allocation.setOrderId(request.orderId());
+        allocation.setAgencyId(request.agencyId());
+        allocation.setPickupScheduledAt(request.pickupScheduledAt());
+        allocation.setLoadingBay(request.loadingBay());
+        allocation.setNotes(request.notes());
+        allocation.setStatus(DispatchAllocationStatus.PENDING);
+        dispatchAllocationRepository.save(allocation);
+
+        List<DispatchAllocationItem> items = qtyByOrderItemId.entrySet().stream()
+                .map(line -> newItem(allocation, line.getKey(), line.getValue()))
+                .toList();
+        dispatchAllocationItemRepository.saveAll(items);
+
+        return toResponse(allocation, items);
+    }
+
+    /** Order lines in the order they were sent; the same line may not appear twice. */
+    private Map<UUID, Integer> toQtyMap(List<AllocationLine> lines) {
+        Map<UUID, Integer> qtyByOrderItemId = new LinkedHashMap<>();
+        for (AllocationLine line : lines) {
+            if (qtyByOrderItemId.putIfAbsent(line.orderItemId(), line.allocatedQty()) != null) {
+                throw new BadRequestException("Item " + line.orderItemId() + " is in the list more than once");
+            }
+        }
+        return qtyByOrderItemId;
+    }
+
+    /** The database allows one allocation per order. */
+    private void requireNoExistingAllocation(UUID orderId) {
+        if (dispatchAllocationRepository.existsByOrderId(orderId)) {
+            throw new ConflictException("This order already has a dispatch allocation");
+        }
+    }
+
+    private DispatchAllocationItem newItem(DispatchAllocation allocation, UUID orderItemId, Integer allocatedQty) {
+        DispatchAllocationItem item = new DispatchAllocationItem();
+        item.setDispatchAllocationId(allocation.getDispatchAllocationId());
+        item.setOrderItemId(orderItemId);
+        item.setAllocatedQty(allocatedQty);
+        return item;
+    }
+
+    private WarehouseAllocationResponse toResponse(DispatchAllocation allocation, List<DispatchAllocationItem> items) {
+        return new WarehouseAllocationResponse(
+                allocation.getDispatchAllocationId(),
+                allocation.getScheduleId(),
+                allocation.getOrderId(),
+                allocation.getAgencyId(),
+                allocation.getPickupScheduledAt(),
+                allocation.getLoadingBay(),
+                allocation.getStatus(),
+                allocation.getNotes(),
+                items.stream()
+                        .map(item -> new WarehouseAllocationResponse.Item(
+                                item.getAllocationItemId(), item.getOrderItemId(), item.getAllocatedQty()))
+                        .toList()
+        );
+    }
 }

@@ -12,4 +12,7 @@ public interface DispatchAllocationRepository extends JpaRepository<DispatchAllo
 
     java.util.List<DispatchAllocation> findByAgencyIdAndStatusOrderByPickupScheduledAtDesc(
             UUID agencyId, com.nexus.nexus_server.warehouse.enums.DispatchAllocationStatus status);
+
+    // One allocation per order (uq_dispatch_allocation_order)
+    boolean existsByOrderId(UUID orderId);
 }
