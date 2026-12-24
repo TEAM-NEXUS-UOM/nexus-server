@@ -21,9 +21,11 @@ import com.nexus.nexus_server.security.CustomUserDetails;
 import com.nexus.nexus_server.trip.dto.CreateTripRequest;
 import com.nexus.nexus_server.trip.dto.CreateTripStopRequest;
 import com.nexus.nexus_server.trip.dto.TripItemRequest;
+import com.nexus.nexus_server.trip.dto.TripDetailResponse;
 import com.nexus.nexus_server.trip.dto.TripResponse;
 import com.nexus.nexus_server.trip.entity.OutletAllocationItem;
 import com.nexus.nexus_server.trip.enums.DeliveryTripStatus;
+import com.nexus.nexus_server.trip.repository.DeliveryIssueRepository;
 import com.nexus.nexus_server.trip.repository.DeliveryTripRepository;
 import com.nexus.nexus_server.trip.repository.OutletAllocationItemRepository;
 import com.nexus.nexus_server.trip.repository.OutletAllocationRepository;
@@ -69,6 +71,7 @@ class TripServiceTest {
     @Mock private RetailOutletRepository retailOutletRepository;
     @Mock private OperationalAreaRepository operationalAreaRepository;
     @Mock private AgencyInventoryRepository agencyInventoryRepository;
+    @Mock private DeliveryIssueRepository deliveryIssueRepository;
 
     @InjectMocks private TripService service;
 
@@ -179,9 +182,9 @@ class TripServiceTest {
     void getTrip_ownTripAsAgent_returnsTrip() {
         UUID tripId = UUID.randomUUID();
         when(deliveryTripRepository.findById(tripId)).thenReturn(Optional.of(trip(tripId, MY_AGENCY, AGENT_ID)));
-        when(tripStopRepository.findByTripIdIn(List.of(tripId))).thenReturn(List.of());
+        when(tripStopRepository.findByTripIdOrderByStopSequenceAsc(tripId)).thenReturn(List.of());
 
-        TripResponse response = service.getTrip(tripId, agentUser());
+        TripDetailResponse response = service.getTrip(tripId, agentUser());
 
         assertEquals(tripId, response.tripId());
     }
