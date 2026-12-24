@@ -4,6 +4,7 @@ import com.nexus.nexus_server.trip.enums.TripStopStatus;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 public record TripStopDetailResponse(
@@ -22,6 +23,7 @@ public record TripStopDetailResponse(
         OffsetDateTime actualArrivalAt,
         OffsetDateTime completedAt,
         TripStopStatus status,
-        String failureReason
+        String failureReason,
+        List<TripItemResponse> items
 ) {
 }

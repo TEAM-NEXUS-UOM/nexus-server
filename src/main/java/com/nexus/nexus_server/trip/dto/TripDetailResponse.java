@@ -11,6 +11,8 @@ public record TripDetailResponse(
         UUID tripId,
         UUID agencyId,
         UUID agentId,
+        UUID driverId,
+        UUID vehicleId,
         UUID scheduledBy,
         LocalDate tripDate,
         DeliveryTripStatus status,
