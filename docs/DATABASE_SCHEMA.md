@@ -687,6 +687,41 @@ Generated from a live PostgreSQL database after applying every Flyway migration,
 - `ck_shipment_trip_status` — CHECK (status IN ('SCHEDULED', 'AT_WAREHOUSE', 'LOADED', 'IN_TRANSIT', 'ARRIVED', 'CANCELLED'))
 - `ck_shipment_trip_times` — CHECK (((arrived_at IS NULL) OR (picked_up_at IS NULL) OR (arrived_at >= picked_up_at)))
 
+### `vehicle_pass`
+
+<sub>File: `06_vehicle_pass/V6_1__create_vehicle_pass.sql`</sub>
+
+| Column             | Type        | Key                                               | Null | Default             |
+| ------------------ | ----------- | ------------------------------------------------- | ---- | ------------------- |
+| `pass_id`          | uuid        | 🔑 PK                                             | NN   | `gen_random_uuid()` |
+| `pass_number`      | varchar(30) | UQ                                                | NN   |                     |
+| `shipment_trip_id` | uuid        | 🔗 FK → shipment_trip.shipment_trip_id · UQ       | NN   |                     |
+| `agent_id`         | uuid        | 🔗 FK → agent.user_id                             | NN   |                     |
+| `status`           | varchar(20) |                                                   | NN   | `'REQUESTED'`       |
+| `valid_on`         | date        |                                                   | NN   |                     |
+| `issued_by`        | uuid        | 🔗 FK → warehouse_admin.user_id                   | null |                     |
+| `issued_at`        | timestamptz |                                                   | null |                     |
+| `verified_by`      | uuid        | 🔗 FK → warehouse_supervisor.user_id              | null |                     |
+| `verified_at`      | timestamptz |                                                   | null |                     |
+| `cancel_reason`    | text        |                                                   | null |                     |
+| `created_at`       | timestamptz |                                                   | NN   | `now()`             |
+| `updated_at`       | timestamptz |                                                   | NN   | `now()`             |
+
+**Constraints**
+
+- `pk_vehicle_pass` — PRIMARY KEY (pass_id)
+- `uq_vehicle_pass_number` — UNIQUE (pass_number)
+- `uq_vehicle_pass_trip` — UNIQUE (shipment_trip_id)
+- `fk_vehicle_pass_trip` — FOREIGN KEY (shipment_trip_id) REFERENCES shipment_trip(shipment_trip_id)
+- `fk_vehicle_pass_agent` — FOREIGN KEY (agent_id) REFERENCES agent(user_id)
+- `fk_vehicle_pass_issuer` — FOREIGN KEY (issued_by) REFERENCES warehouse_admin(user_id)
+- `fk_vehicle_pass_verifier` — FOREIGN KEY (verified_by) REFERENCES warehouse_supervisor(user_id)
+- `ck_vehicle_pass_status` — CHECK (status IN ('REQUESTED', 'ISSUED', 'USED', 'CANCELLED'))
+- `ck_vehicle_pass_issued` — CHECK ((status NOT IN ('ISSUED', 'USED')) OR (issued_by IS NOT NULL AND issued_at IS NOT NULL))
+- `ck_vehicle_pass_used` — CHECK ((status <> 'USED') OR (verified_by IS NOT NULL AND verified_at IS NOT NULL))
+- `ck_vehicle_pass_cancelled` — CHECK ((status <> 'CANCELLED') OR (cancel_reason IS NOT NULL))
+- `ck_vehicle_pass_times` — CHECK ((verified_at IS NULL) OR (issued_at IS NULL) OR (verified_at >= issued_at))
+
 ### `shipment_document`
 
 <sub>File: `03_dispatch_fleet/V3_4__create_shipment_trip.sql`</sub>

@@ -5,11 +5,14 @@ import com.nexus.nexus_server.auth.entity.AppUser;
 import com.nexus.nexus_server.common.enums.Role;
 import com.nexus.nexus_server.common.exception.BadRequestException;
 import com.nexus.nexus_server.common.exception.ConflictException;
+import com.nexus.nexus_server.common.exception.ResourceNotFoundException;
+import com.nexus.nexus_server.common.util.AppTime;
 import com.nexus.nexus_server.manufacturer.dto.CreateHandoverRequest;
 import com.nexus.nexus_server.manufacturer.dto.HandoverResponse;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrder;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrderItem;
 import com.nexus.nexus_server.manufacturer.entity.SapReport;
+import com.nexus.nexus_server.manufacturer.entity.WarehouseHandover;
 import com.nexus.nexus_server.manufacturer.enums.AgencyOrderStatus;
 import com.nexus.nexus_server.manufacturer.enums.HandoverStatus;
 import com.nexus.nexus_server.manufacturer.repository.AgencyOrderItemRepository;
@@ -28,6 +31,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -112,6 +116,58 @@ class HandoverServiceTest {
     }
 
     // ---------- helpers ----------
+
+    @Test
+    void markReceived_sentHandoverOfMyWarehouse_becomesReceived() {
+        WarehouseHandover handover = sentHandover(WAREHOUSE_ID);
+        when(warehouseHandoverRepository.findById(handover.getHandoverId())).thenReturn(Optional.of(handover));
+        when(warehouseHandoverItemRepository.findByWarehouseHandover_HandoverIdIn(anyCollection())).thenReturn(List.of());
+
+        HandoverResponse response = service.markReceived(handover.getHandoverId(), WAREHOUSE_ID, ADMIN_ID);
+
+        assertEquals(HandoverStatus.RECEIVED.name(), response.status());
+        assertEquals(ADMIN_ID, handover.getReceivedBy());
+        assertNotNull(handover.getReceivedAt());
+    }
+
+    @Test
+    void markReceived_handoverOfAnotherWarehouse_throwsAccessDenied() {
+        WarehouseHandover handover = sentHandover(UUID.randomUUID());
+        when(warehouseHandoverRepository.findById(handover.getHandoverId())).thenReturn(Optional.of(handover));
+
+        assertThrows(AccessDeniedException.class,
+                () -> service.markReceived(handover.getHandoverId(), WAREHOUSE_ID, ADMIN_ID));
+        assertEquals(HandoverStatus.SENT.name(), handover.getStatus());
+    }
+
+    @Test
+    void markReceived_alreadyReceived_throwsConflict() {
+        WarehouseHandover handover = sentHandover(WAREHOUSE_ID);
+        handover.setStatus(HandoverStatus.RECEIVED.name());
+        when(warehouseHandoverRepository.findById(handover.getHandoverId())).thenReturn(Optional.of(handover));
+
+        assertThrows(ConflictException.class,
+                () -> service.markReceived(handover.getHandoverId(), WAREHOUSE_ID, ADMIN_ID));
+    }
+
+    @Test
+    void markReceived_unknownHandover_throwsNotFound() {
+        UUID handoverId = UUID.randomUUID();
+        when(warehouseHandoverRepository.findById(handoverId)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.markReceived(handoverId, WAREHOUSE_ID, ADMIN_ID));
+    }
+
+    private WarehouseHandover sentHandover(UUID warehouseId) {
+        WarehouseHandover handover = new WarehouseHandover();
+        handover.setHandoverId(UUID.randomUUID());
+        handover.setHandoverReference("HO-TEST");
+        handover.setSapReport(report());
+        handover.setWarehouseId(warehouseId);
+        handover.setStatus(HandoverStatus.SENT.name());
+        handover.setSentAt(AppTime.now());
+        return handover;
+    }
 
     private void givenAdminAndWarehouse() {
         when(manufacturingAdminRepository.existsById(ADMIN_ID)).thenReturn(true);

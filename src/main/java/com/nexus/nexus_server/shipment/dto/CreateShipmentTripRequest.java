@@ -17,6 +17,9 @@ public record CreateShipmentTripRequest(
         @NotNull(message = "driverId is required")
         UUID driverId,
 
+        @NotNull(message = "agentId is required")
+        UUID agentId,
+
         // when the lorry is expected at the warehouse. Cannot be in the past
 
         @FutureOrPresent(message = "expectedPickupAt cannot be in the past")

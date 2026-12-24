@@ -8,4 +8,7 @@ import java.util.UUID;
 
 public interface WarehouseRepository extends JpaRepository<Warehouse, UUID> {
     Optional<Warehouse> findByWarehouseCode(String warehouseCode);
+
+    // Warehouses a handover can be sent to
+    java.util.List<Warehouse> findByActiveTrueOrderByWarehouseNameAsc();
 }

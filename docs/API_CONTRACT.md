@@ -1,32 +1,35 @@
-# Nexus API Contract — Main Delivery Flow (Demo Scope)
+# Nexus API Contract: Main Delivery Flow
 
-Team Nexus · nexus-server · Version 1 · 2026-12-21
+Team Nexus · nexus-server · **Version 2** · updated 2026-12-21
 
-This contract covers the **minimum set of endpoints** needed to show one order moving through the whole system:
+This contract covers the endpoints that move one order through the system:
 
 **Manufacturer → Warehouse → Agency → Agent → back to Manufacturer**
 
-Other endpoints (driver/vehicle management, delivery issues, notifications, returns, and so on) come after this flow works end to end.
+Status legend: **Built** = merged or in an open PR · **To do** = not started · **Planned** = design agreed, not started
 
 ---
 
-## 1. Assignees at a glance
+## 1. Endpoint overview
 
-| # | Endpoint | Assignee | Status |
+### 1.1 Main flow
+
+| # | Endpoint | Owner | Status |
 |---|---|---|---|
-| 1 | `POST /api/auth/login` | Sajan | ✅ Done |
+| 1 | `POST /api/auth/login` | Sajan | Built |
 | 2 | `POST /api/agency-orders` | Sajan | To do |
 | 3 | `PATCH /api/agency-orders/{orderId}/confirm` | Sajan | To do |
-| 4 | `POST /api/warehouse-handovers` | Sajan | To do |
-| 5 | `GET /api/warehouse/handovers` | Hasuni | To do |
-| 6 | `PATCH /api/warehouse/handovers/{handoverId}/receive` | Hasuni | To do |
-| 7 | `POST /api/warehouse/allocations` | Hasuni | To do |
-| 8 | `GET /api/agency/allocations` | Hasuni | To do |
-| 9 | `POST /api/shipment-trips` | Madusha | To do |
-| 10 | `POST /api/warehouse/shipment-trips/{shipmentTripId}/pickup` | Hasuni | To do |
-| 11 | `PATCH /api/shipment-trips/{shipmentTripId}/arrived` | Madusha | To do |
-| 12 | `POST /api/trips` | Madusha | To do |
-| 13 | `GET /api/trips/today` | Madusha | ✅ Done |
+| 4 | `POST /api/warehouse-handovers` | Sajan | Built (by Madusha) |
+| 5 | `GET /api/warehouse/handovers` | Hasuni | Built (by Madusha) |
+| 6 | `PATCH /api/warehouse/handovers/{handoverId}/receive` | Hasuni | Built (by Madusha; also does #7 for the handover) |
+| 7 | `POST /api/warehouse/allocations` | Hasuni | Done inside #6; a separate endpoint is only needed for changes |
+| 8 | `GET /api/agency/allocations` | Hasuni | Built (by Madusha) |
+| 8b | `POST /api/agency/allocations/{id}/review` | Madusha | Built |
+| 9 | `POST /api/shipment-trips` | Madusha | Built |
+| 10 | `POST /api/warehouse/shipment-trips/{id}/pickup` | Hasuni | Built (by Madusha) |
+| 11 | `PATCH /api/shipment-trips/{id}/arrived` | Madusha | Built |
+| 12 | `POST /api/trips` | Madusha | Built |
+| 13 | `GET /api/trips/today` | Madusha | Built |
 | 14 | `PATCH /api/trips/{tripId}/start` | Eranjana | To do |
 | 15 | `PATCH /api/trips/{tripId}/stops/{stopId}/status` | Eranjana | To do |
 | 16 | `POST /api/trips/{tripId}/stops/{stopId}/proof` | Eranjana | To do |
@@ -35,370 +38,239 @@ Other endpoints (driver/vehicle management, delivery issues, notifications, retu
 | 19 | `GET /api/manufacturer/agency-orders/{orderId}/tracking` | Sajan | To do |
 | 20 | `GET /api/manufacturer/delivery-summary` | Madusha | To do |
 
-| Person | Part of the flow | New endpoints |
-|---|---|---|
-| Sajan | Manufacturer side and order tracking | #2, #3, #4, #19 (4) |
-| Hasuni | Everything at the warehouse | #5, #6, #7, #8, #10 (5) |
-| Madusha | Agency lorry, delivery trip, delivery summary | #9, #11, #12, #20 (4) |
-| Eranjana | Everything the agent does on the trip | #14, #15, #16, #17, #18 (5) |
+### 1.2 Agency management and lists (all built, Madusha)
 
-> **Note on order:** the database needs the agency's lorry trip (#9) to exist before the warehouse can confirm pickup (#10), because a pickup confirmation is linked to a lorry trip. That is why #9 comes before #10.
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/agency/drivers?active=` | List drivers |
+| `POST /api/agency/drivers` | Add a driver |
+| `PATCH /api/agency/drivers/{driverId}` | Edit or deactivate a driver |
+| `GET /api/agency/vehicles` | List vehicles |
+| `POST /api/agency/vehicles` | Add a vehicle |
+| `PATCH /api/agency/vehicles/{vehicleId}` | Edit a vehicle or change its status |
+| `GET /api/agency/agents?activeOnly=` | The agency's agents (trip planner dropdown) |
+| `GET /api/agency/outlets?activeOnly=` | Shops in the agency's areas (trip stops) |
+| `GET /api/agency/stock?inStockOnly=` | The agency's stock with available quantity (trip items) |
+| `GET /api/manufacturer/agency-orders?status=` | Orders for the "send to warehouse" page (`CONFIRMED` = still sendable) |
+| `GET /api/manufacturer/warehouses` | Active warehouses a handover can go to |
+| `GET /api/warehouse/shipment-trips?status=` | Agency lorries coming to my warehouse (supervisor's pickup list) |
+| `GET /api/shipment-trips` | The agency's lorry trips |
+| `GET /api/trips?date=` | Delivery trips for a date, or all |
+| `GET /api/trips/{tripId}` | One delivery trip with stops and items |
+
+### 1.3 Vehicle pass (planned)
+
+| Endpoint | Owner |
+|---|---|
+| `POST /api/shipment-trips` creates the vehicle pass (`agentId` is done) | Madusha |
+| `GET /api/shipment-trips/{id}/pass` | Madusha |
+| `GET /api/warehouse/vehicle-passes` | Hasuni |
+| `PATCH /api/warehouse/vehicle-passes/{id}/issue` | Hasuni |
+| `PATCH /api/warehouse/vehicle-passes/{id}/verify` | Hasuni |
+| `PATCH /api/warehouse/vehicle-passes/{id}/cancel` | Hasuni |
 
 ---
 
 ## 2. Rules every endpoint follows
 
 ### 2.1 Base URL and login
-
-- Local: `http://localhost:8080`
-- Every endpoint except login needs this header:
-  ```
-  Authorization: Bearer <accessToken from login>
-  ```
-- The logged-in user is read from the token. **Never send `userId`, `agencyId` or `warehouseId` of the logged-in user in the body** — the backend works it out.
+- Local: `http://localhost:8080` · Swagger: `/swagger-ui.html` · OpenAPI JSON: `/v3/api-docs`
+- Every endpoint except login needs `Authorization: Bearer <accessToken>`.
+- The logged-in user comes from the token. **Never send your own `userId`, `agencyId` or `warehouseId` in a body.**
 
 ### 2.2 Formats
 
 | Thing | Format | Example |
 |---|---|---|
-| IDs | UUID string | `"00000000-0000-0000-0000-0000000000a1"` |
-| Date | `YYYY-MM-DD` | `"2026-12-21"` |
-| Date and time | ISO 8601 with offset | `"2026-12-21T09:30:00+05:30"` |
-| Status values | UPPER_CASE text, as in the database | `"CONFIRMED"` |
-| JSON field names | camelCase | `orderId`, `requestedQty` |
+| IDs | UUID | `"00000000-0000-0000-0000-0000000000a1"` |
+| Date | `YYYY-MM-DD` | `"2026-12-22"` |
+| Date and time | ISO 8601 with offset | `"2026-12-22T09:30:00+05:30"` |
+| Status values | UPPER_CASE, as in the database | `"ACCEPTED"` |
+| JSON fields | camelCase | `dispatchAllocationId` |
 
-"Today" always means today in Sri Lanka (`Asia/Colombo`). Use `AppTime.today()` / `AppTime.now()` in code.
+"Today" always means today in Sri Lanka (`Asia/Colombo`, `AppTime.today()`).
 
 ### 2.3 Success codes
+- `200 OK`: read, or status changed
+- `201 Created`: a new record was created
 
-| Code | When |
-|---|---|
-| `200 OK` | Read something, or changed a status |
-| `201 Created` | Created a new record |
+### 2.4 Errors
 
-### 2.4 Error format
-
-All errors (except login and form-field errors) return:
-
+All errors (except login and field validation) return `ApiErrorResponse`:
 ```json
 {
   "timestamp": "2026-12-21T10:15:00+05:30",
   "status": 409,
   "error": "Conflict",
-  "message": "Order is already confirmed",
-  "path": "/api/agency-orders/…/confirm"
+  "message": "Allocation is ACCEPTED and was already reviewed",
+  "path": "/api/agency/allocations/…/review"
 }
 ```
 
-| Code | Meaning | Throw this in code |
+| Code | Meaning | Thrown as |
 |---|---|---|
-| `400` | The request has wrong or missing data | `BadRequestException` |
-| `401` | Not logged in / token missing or expired | (handled by security) |
-| `403` | Logged in, but this role is not allowed | `AccessDeniedException` or `@PreAuthorize` |
-| `404` | The record does not exist | `ResourceNotFoundException` |
-| `409` | The record is in the wrong status for this action | `ConflictException` |
+| 400 | Wrong or missing data, broken JSON, bad parameter | `BadRequestException` |
+| 401 | Not logged in / token expired (empty body) | Spring Security |
+| 403 | Logged in, but not allowed (wrong role, another agency's or warehouse's record) | `AccessDeniedException` |
+| 404 | Record does not exist | `ResourceNotFoundException` |
+| 409 | Record is in the wrong status, or a duplicate | `ConflictException` |
+| 500 | Unexpected error (logged; generic message) | any other exception |
 
-Form-field errors (from `@Valid`) return a map of field → message, for example:
+Field validation (`@Valid`) returns a map of field → message:
 ```json
-{ "requestedQty": "must be greater than 0" }
+{ "vehicleId": "vehicleId is required" }
 ```
 
-### 2.5 Changing another person's table
-
-When an endpoint must change a table owned by someone else, **call the owner's service method**, not their repository. The owner writes that method. Each case is marked **"Asks <name>'s code"** below.
+### 2.5 Changing another module's table
+Never write another module's repository. Call the owner's **service method** (section 6).
 
 ---
 
 ## 3. Roles and test users
 
-| Role | Dev login email | Uses |
+| Role | Login | Used in |
 |---|---|---|
-| `MANUFACTURING_ADMIN` | `mfgadmin@nexus.lk` | Web |
-| `WAREHOUSE_ADMIN` | `warehouseadmin@nexus.lk` | Web |
-| `WAREHOUSE_SUPERVISOR` | `supervisor@nexus.lk` | Web |
-| `AGENCY_MANAGER` | `agencymanager@nexus.lk` | Web |
-| `AGENT` | `agent@nexus.lk` | Mobile app |
+| `MANUFACTURING_ADMIN` | `mfgadmin@nexus.lk` | Send handover |
+| `WAREHOUSE_ADMIN` | `warehouseadmin@nexus.lk` | See handovers, schedules |
+| `WAREHOUSE_SUPERVISOR` | `supervisor@nexus.lk` | See handovers, **confirm pickup** |
+| `AGENCY_MANAGER` | `agencymanager@nexus.lk` | Allocations, fleet, lorry trips, delivery trips |
+| `AGENT` | `agent@nexus.lk` | Today's trip |
 
-Useful seed IDs: warehouse `WH-DEV-01` = `00000000-0000-0000-0000-0000000000b1`, agency `AG-DEV-01` = `00000000-0000-0000-0000-0000000000a1`.
+Seed IDs: warehouse `WH-DEV-01` = `…0000000000b1` · agency `AG-DEV-01` = `…0000000000a1` · agent = `…000000000006`.
 
 ---
 
-## 4. How statuses change through the flow
+## 4. Status changes through the flow
 
-| Step | Table | Status change | Endpoint |
+| Step | Table | Change | Endpoint |
 |---|---|---|---|
-| Order created | `agency_order` | → `DRAFT` | #2 |
-| Order confirmed | `agency_order` | `DRAFT` → `CONFIRMED` | #3 |
+| Order confirmed | `agency_order` | `DRAFT` → `CONFIRMED` | #3 (to do) |
 | Sent to warehouse | `warehouse_handover` | → `SENT` | #4 |
 | | `agency_order` | `CONFIRMED` → `HANDED_OVER` | #4 |
-| Warehouse accepts | `warehouse_handover` | `SENT` → `RECEIVED` | #6 |
-| Goods set aside for agency | `dispatch_allocation` | → `PENDING` | #7 |
-| Agency sends a lorry | `shipment_trip` | → `SCHEDULED` | #9 |
-| Lorry collects goods | `shipment_trip` | `SCHEDULED` → `IN_TRANSIT` | #10 |
-| | `dispatch_allocation` | `PENDING` → `PICKED_UP` | #10 |
+| Warehouse accepts | `warehouse_handover` | `SENT` → `RECEIVED` | #6 (to do) |
+| Goods set aside | `dispatch_allocation` | → `PENDING` | #7 (to do) |
+| Agency reviews | `dispatch_allocation` | `PENDING` → `ACCEPTED` / `REJECTED` | #8b |
+| | `dispatch_review` | new row | #8b |
+| Lorry sent | `shipment_trip` | → `SCHEDULED` | #9 |
+| | `vehicle` | `AVAILABLE` → `ON_TRIP` | #9 |
+| Pickup confirmed | `shipment_trip` | `SCHEDULED` → `IN_TRANSIT` | #10 |
+| | `dispatch_allocation` | `ACCEPTED` → `PICKED_UP`, items `loaded_qty` | #10 |
 | | `agency_order` | `HANDED_OVER` → `DISPATCHED` | #10 |
-| Lorry reaches agency | `shipment_trip` | `IN_TRANSIT` → `ARRIVED` | #11 |
-| | `dispatch_allocation` | `PICKED_UP` → `DELIVERED` | #11 |
-| | `agency_inventory` | stock goes up | #11 |
-| Delivery trip planned | `delivery_trip` / `trip_stop` | → `PLANNED` / `PENDING` | #12 |
-| Agent starts | `delivery_trip` | `PLANNED` → `IN_PROGRESS` | #14 |
-| At a shop | `trip_stop` | `PENDING` → `ARRIVED` → `COMPLETED` or `FAILED` | #15 |
-| | `agency_inventory` | stock goes down on `COMPLETED` | #15 |
-| Agent finishes | `delivery_trip` | `IN_PROGRESS` → `COMPLETED` | #17 |
+| | `pickup_confirmation` | new row | #10 |
+| Lorry arrives | `shipment_trip` | `IN_TRANSIT` → `ARRIVED` | #11 |
+| | `dispatch_allocation` | `PICKED_UP` → `DELIVERED`, items `received_qty` | #11 |
+| | `agency_inventory` | stock up, `RECEIVED` movement | #11 |
+| | `vehicle` | `ON_TRIP` → `AVAILABLE` | #11 |
+| Delivery trip planned | `delivery_trip` / `trip_stop` / `outlet_allocation` | → `PLANNED` / `PENDING` / `CONFIRMED` | #12 |
+| Agent delivers | `trip_stop`, `delivery_trip` | … | #14–#17 (to do) |
 
 ---
 
-## 5. Endpoints
+## 5. Endpoint details (built endpoints)
 
-### Step 1 — Manufacturer creates the order
-
----
-
-#### #1 `POST /api/auth/login` ✅ Done
-
-| | |
-|---|---|
-| **Assignee** | Sajan |
-| **Who can call** | Anyone |
-
-**Request**
-```json
-{ "email": "agent@nexus.lk", "password": "…" }
-```
-
-**Response `200`**
-```json
-{
-  "message": "Login successful",
-  "accessToken": "eyJhbGciOi…",
-  "tokenType": "Bearer",
-  "userId": "00000000-0000-0000-0000-000000000006",
-  "fullName": "Dev Agent",
-  "email": "agent@nexus.lk",
-  "role": "AGENT"
-}
-```
-
-**Errors:** `401` wrong email or password → `{ "error": "Invalid email or password" }`
+### #1 `POST /api/auth/login`
+**Who:** anyone · **Request:** `{ "email": "…", "password": "…" }`
+**200:** `{ message, accessToken, tokenType, userId, fullName, email, role }` · **401:** `{ "error": "Invalid email or password" }`
 
 ---
 
-#### #2 `POST /api/agency-orders`
-
-| | |
-|---|---|
-| **Assignee** | Sajan |
-| **Who can call** | `MANUFACTURING_ADMIN` |
-| **Saves to** | `agency_order`, `agency_order_item` |
-
-Creates an order for one agency. Every order belongs to a SAP report (`report_id` is required in the database), so the demo uses a report from the seed data.
-
-**Request**
-```json
-{
-  "reportId": "uuid",
-  "agencyId": "00000000-0000-0000-0000-0000000000a1",
-  "items": [
-    { "productId": "uuid", "requestedQty": 100 },
-    { "productId": "uuid", "requestedQty": 50 }
-  ]
-}
-```
-
-**Response `201`**
-```json
-{
-  "orderId": "uuid",
-  "reportId": "uuid",
-  "agencyId": "uuid",
-  "status": "DRAFT",
-  "createdBy": "uuid",
-  "createdAt": "2026-12-21T09:00:00+05:30",
-  "items": [
-    { "orderItemId": "uuid", "productId": "uuid", "requestedQty": 100, "allocatedQty": 0 }
-  ]
-}
-```
-
-**Rules**
-- `items` must have at least one line; each `requestedQty` > 0.
-- The same product must not appear twice.
-- `createdBy` = logged-in user.
-
-**Errors:** `400` empty items or qty ≤ 0 · `404` report, agency or product not found
-
----
-
-#### #3 `PATCH /api/agency-orders/{orderId}/confirm`
-
-| | |
-|---|---|
-| **Assignee** | Sajan |
-| **Who can call** | `MANUFACTURING_ADMIN` |
-| **Saves to** | `agency_order` |
-
-**Request:** no body
-
-**Response `200`:** the order (same shape as #2) with `"status": "CONFIRMED"`
-
-**Errors:** `404` order not found · `409` order is not `DRAFT`
-
----
-
-#### #4 `POST /api/warehouse-handovers`
-
-| | |
-|---|---|
-| **Assignee** | Sajan |
-| **Who can call** | `MANUFACTURING_ADMIN` |
-| **Saves to** | `warehouse_handover`, `warehouse_handover_item` |
-| **Also changes** | `agency_order` → `HANDED_OVER` (own table) |
-
-Sends one or more confirmed orders to a warehouse. Created directly as `SENT` for the demo.
+### #4 `POST /api/warehouse-handovers`
+**Who:** `MANUFACTURING_ADMIN` · **Saves:** `warehouse_handover`, `warehouse_handover_item` · **Changes:** orders → `HANDED_OVER`
 
 **Request**
 ```json
 {
   "warehouseId": "00000000-0000-0000-0000-0000000000b1",
-  "orderIds": ["uuid"]
+  "orderIds": ["20600000-0000-4000-8000-000000000001"]
 }
 ```
-
-**Response `201`**
+**201**
 ```json
 {
   "handoverId": "uuid",
-  "handoverReference": "HO-20261221-001",
+  "handoverReference": "HO-20261221-4F9A2C",
   "reportId": "uuid",
   "warehouseId": "uuid",
   "status": "SENT",
-  "sentAt": "2026-12-21T09:10:00+05:30",
+  "sentAt": "2026-12-21T21:30:00+05:30",
+  "receivedAt": null,
   "items": [
-    { "handoverItemId": "uuid", "orderItemId": "uuid", "productId": "uuid", "quantity": 100 }
+    { "handoverItemId": "uuid", "orderId": "uuid", "agencyId": "uuid", "agencyName": "…",
+      "productId": "uuid", "productName": "…", "quantity": 120 }
   ]
 }
 ```
-
-**Rules**
-- Every order must be `CONFIRMED` and from the same SAP report.
-- One handover item per order item; `quantity` = `requestedQty`.
-- `handoverReference` is generated by the backend.
-- `handedOverBy` = logged-in user.
-
-**Errors:** `400` empty `orderIds` or orders from different reports · `404` warehouse or order not found · `409` an order is not `CONFIRMED`
+**Rules:** caller is a manufacturing admin · every order exists and is `CONFIRMED` · all orders from one SAP report · one handover per report · quantity = requested quantity.
+**Errors:** 400 orders from different reports · 403 not a manufacturing admin · 404 warehouse or order not found · 409 order not `CONFIRMED`, or report already handed over.
 
 ---
 
-### Step 2 — Warehouse receives the goods and sets them aside per agency
+### #5 `GET /api/warehouse/handovers?status=SENT`
+**Who:** `WAREHOUSE_ADMIN`, `WAREHOUSE_SUPERVISOR` · only **their** warehouse.
+`status` optional: `DRAFT`, `SENT`, `RECEIVED`, `REJECTED`. `SENT` = waiting for the warehouse (**the alert**).
+**200:** list of handovers (shape as #4), newest first.
+**Errors:** 400 unknown status · 403 user has no warehouse.
 
 ---
 
-#### #5 `GET /api/warehouse/handovers?status=SENT`
-
-| | |
-|---|---|
-| **Assignee** | Hasuni |
-| **Who can call** | `WAREHOUSE_ADMIN`, `WAREHOUSE_SUPERVISOR` |
-| **Reads** | `warehouse_handover` (Sajan's table) |
-
-Returns handovers for **the logged-in user's warehouse** only. `status` is optional.
-
-**Response `200`:** a list of handovers (same shape as #4 response).
+### #6 `PATCH /api/warehouse/handovers/{handoverId}/receive`
+**Who:** `WAREHOUSE_ADMIN` · only a handover sent to **their** warehouse.
+**Body:** `scheduledDate` (not in the past), `pickupScheduledAt` (must fall on `scheduledDate`, Sri Lanka time), `loadingBay` (required, max 20 characters).
+**One transaction:** the handover goes `SENT` → `RECEIVED` (with who and when) · a `PUBLISHED` dispatch schedule is made · every agency order in the handover gets a `PENDING` allocation, with `allocatedQty` = the handover quantity.
+**200:** `{ handover, scheduleId, allocationIds }` · `handover` has the shape of #4 (each item also has `orderItemId`).
+**Errors:** 400 date in the past, pickup on another day, blank bay · 403 not a warehouse admin, or another warehouse's handover · 404 handover not found · 409 handover is not `SENT`, or an order already has an allocation.
 
 ---
 
-#### #6 `PATCH /api/warehouse/handovers/{handoverId}/receive`
+### #8 `GET /api/agency/allocations?status=PENDING`
+**Who:** `AGENCY_MANAGER` · only **their** agency.
+`status` optional: `PENDING`, `ACCEPTED`, `REJECTED`, `READY_FOR_PICKUP`, `PICKED_UP`, `DELIVERED`, `CANCELLED`.
 
-| | |
-|---|---|
-| **Assignee** | Hasuni |
-| **Who can call** | `WAREHOUSE_ADMIN` |
-| **Changes** | `warehouse_handover` → `RECEIVED`, sets `receivedBy`, `receivedAt` — **asks Sajan's code** |
-
-**Request:** no body
-
-**Response `200`:** the handover with `"status": "RECEIVED"`, `receivedBy`, `receivedAt`
-
-**Errors:** `403` handover belongs to another warehouse · `404` not found · `409` not `SENT`
+**200**
+```json
+[
+  {
+    "dispatchAllocationId": "uuid",
+    "orderId": "uuid",
+    "warehouseId": "uuid",
+    "scheduledDate": "2026-12-12",
+    "pickupScheduledAt": "2026-12-22T09:00:00+05:30",
+    "loadingBay": "BAY-03",
+    "status": "PENDING",
+    "notes": "…",
+    "shipmentTripId": null,
+    "items": [
+      { "allocationItemId": "uuid", "productId": "uuid", "productName": "…",
+        "allocatedQty": 50, "loadedQty": null, "receivedQty": null }
+    ]
+  }
+]
+```
+`shipmentTripId` is the agency lorry already sent for it, or `null`.
 
 ---
 
-#### #7 `POST /api/warehouse/allocations`
-
-| | |
-|---|---|
-| **Assignee** | Hasuni |
-| **Who can call** | `WAREHOUSE_ADMIN` |
-| **Saves to** | `dispatch_allocation`, `dispatch_allocation_item` (and `dispatch_schedule` if needed) |
-| **Also changes** | `agency_order_item.allocated_qty` — **asks Sajan's code** |
-
-Sets goods aside for one agency order. The database needs every allocation to belong to a dispatch schedule, so **the backend finds or creates the schedule** for this handover and date (status `PUBLISHED`). The demo has no separate "create schedule" screen.
+### #8b `POST /api/agency/allocations/{dispatchAllocationId}/review`
+**Who:** `AGENCY_MANAGER` · **Saves:** `dispatch_review` · **Changes:** allocation status (through `DispatchAllocationService`)
 
 **Request**
 ```json
-{
-  "handoverId": "uuid",
-  "orderId": "uuid",
-  "pickupScheduledAt": "2026-12-21T14:00:00+05:30",
-  "loadingBay": "BAY-2",
-  "items": [
-    { "orderItemId": "uuid", "allocatedQty": 100 }
-  ]
-}
+{ "outcome": "ACCEPTED", "comments": null }
 ```
+`outcome`: `ACCEPTED` → allocation `ACCEPTED` · `REJECTED` → `REJECTED` · `CHANGE_REQUESTED` → stays `PENDING`.
+`comments` required unless `ACCEPTED`.
 
-**Response `201`**
+**201**
 ```json
-{
-  "dispatchAllocationId": "uuid",
-  "scheduleId": "uuid",
-  "orderId": "uuid",
-  "agencyId": "uuid",
-  "status": "PENDING",
-  "pickupScheduledAt": "2026-12-21T14:00:00+05:30",
-  "loadingBay": "BAY-2",
-  "items": [
-    { "allocationItemId": "uuid", "orderItemId": "uuid", "productId": "uuid", "allocatedQty": 100, "loadedQty": null, "receivedQty": null }
-  ]
-}
+{ "reviewId": "uuid", "dispatchAllocationId": "uuid", "outcome": "ACCEPTED",
+  "comments": null, "reviewedAt": "…", "allocationStatus": "ACCEPTED" }
 ```
-
-**Rules**
-- The handover must be `RECEIVED` and contain this order.
-- `allocatedQty` > 0 and not more than the handed-over quantity.
-- `agencyId` is taken from the order.
-
-**Errors:** `400` qty invalid · `404` handover, order or item not found · `409` handover not `RECEIVED`
+**Errors:** 400 missing comments / unknown outcome · 403 another agency · 404 not found · 409 already reviewed (not `PENDING`).
 
 ---
 
-#### #8 `GET /api/agency/allocations?status=PENDING`
-
-| | |
-|---|---|
-| **Assignee** | Hasuni |
-| **Who can call** | `AGENCY_MANAGER` |
-| **Reads** | `dispatch_allocation` |
-
-Returns allocations for **the logged-in manager's agency** only, with warehouse name, pickup time and items (include `productName`). `status` is optional.
-
-**Response `200`:** a list (same shape as #7 response, plus `warehouseName` and `productName` on each item).
-
----
-
-### Step 3 — Agency brings the goods home and plans the delivery
-
----
-
-#### #9 `POST /api/shipment-trips`
-
-| | |
-|---|---|
-| **Assignee** | Madusha |
-| **Who can call** | `AGENCY_MANAGER` |
-| **Saves to** | `shipment_trip` |
-
-Sends an agency lorry and driver to collect an allocation from the warehouse.
+### #9 `POST /api/shipment-trips`
+**Who:** `AGENCY_MANAGER` · **Saves:** `shipment_trip` · **Changes:** vehicle → `ON_TRIP`
 
 **Request**
 ```json
@@ -406,124 +278,68 @@ Sends an agency lorry and driver to collect an allocation from the warehouse.
   "dispatchAllocationId": "uuid",
   "vehicleId": "uuid",
   "driverId": "uuid",
-  "expectedPickupAt": "2026-12-21T14:00:00+05:30"
+  "agentId": "uuid",
+  "expectedPickupAt": "2026-12-22T09:00:00+05:30"
 }
 ```
+`expectedPickupAt` optional, not in the past.
 
-**Response `201`**
+**201**
 ```json
-{
-  "shipmentTripId": "uuid",
-  "dispatchAllocationId": "uuid",
-  "vehicleId": "uuid",
-  "driverId": "uuid",
-  "status": "SCHEDULED",
-  "expectedPickupAt": "2026-12-21T14:00:00+05:30",
-  "pickedUpAt": null,
-  "arrivedAt": null
-}
+{ "shipmentTripId": "uuid", "dispatchAllocationId": "uuid", "vehicleId": "uuid", "driverId": "uuid",
+  "agentId": "uuid", "scheduledBy": "uuid", "status": "SCHEDULED", "expectedPickupAt": "…", "pickedUpAt": null, "arrivedAt": null }
 ```
-
-**Rules**
-- The allocation must belong to the manager's agency and be `PENDING`.
-- Vehicle and driver must belong to the same agency; the vehicle must be `AVAILABLE`.
-- `scheduledBy` = logged-in user.
-
-**Errors:** `403` allocation, vehicle or driver from another agency · `404` not found · `409` allocation not `PENDING`, or vehicle not available
+**Rules:** allocation, vehicle, driver and agent belong to my agency · allocation is `PENDING`, `ACCEPTED` or `READY_FOR_PICKUP` · one lorry per allocation · vehicle active and `AVAILABLE` · driver active · agent account `ACTIVE`.
+**Errors:** 400 missing field / date in the past · 403 another agency · 404 not found · 409 allocation not sendable, lorry already scheduled, vehicle not available, driver inactive, agent inactive.
 
 ---
 
-#### #10 `POST /api/warehouse/shipment-trips/{shipmentTripId}/pickup`
+### #10 `POST /api/warehouse/shipment-trips/{shipmentTripId}/pickup`
+**Who:** `WAREHOUSE_SUPERVISOR` only (`pickup_confirmation.confirmed_by` is a supervisor)
+**Saves:** `pickup_confirmation` · **Changes:** lorry → `IN_TRANSIT`, allocation → `PICKED_UP` + `loaded_qty`, order → `DISPATCHED`
 
-| | |
-|---|---|
-| **Assignee** | Hasuni |
-| **Who can call** | `WAREHOUSE_SUPERVISOR`, `WAREHOUSE_ADMIN` |
-| **Saves to** | `pickup_confirmation`; `dispatch_allocation` → `PICKED_UP`; items `loadedQty` |
-| **Also changes** | `shipment_trip` → `IN_TRANSIT`, `pickedUpAt` — **asks Madusha's code** · `agency_order` → `DISPATCHED` — **asks Sajan's code** |
-
-The supervisor confirms the agency lorry has loaded and left.
-
-**Request**
+**Request** (optional; leave out to load everything allocated)
 ```json
 {
-  "items": [
-    { "allocationItemId": "uuid", "loadedQty": 100 }
-  ],
-  "signatureUrl": "https://…/signature.png",
-  "remarks": "Loaded at bay 2"
+  "items": [ { "allocationItemId": "uuid", "loadedQty": 45 } ],
+  "signatureUrl": "https://…",
+  "remarks": "Loaded at bay 3"
 }
 ```
-`signatureUrl` and `remarks` are optional. If `items` is left out, `loadedQty` = `allocatedQty` for every line.
-
-**Response `201`**
+**201**
 ```json
-{
-  "pickupConfirmationId": "uuid",
-  "shipmentTripId": "uuid",
-  "confirmedBy": "uuid",
-  "confirmedAt": "2026-12-21T14:20:00+05:30",
-  "allocationStatus": "PICKED_UP",
-  "shipmentTripStatus": "IN_TRANSIT"
-}
+{ "pickupConfirmationId": "uuid", "shipmentTripId": "uuid", "confirmedBy": "uuid",
+  "shipmentTripStatus": "IN_TRANSIT", "allocationStatus": "PICKED_UP", "orderStatus": "DISPATCHED" }
 ```
-
-**Rules**
-- `loadedQty` between 0 and `allocatedQty`.
-- Only one pickup confirmation per lorry trip.
-
-**Errors:** `400` qty invalid · `403` allocation from another warehouse · `404` not found · `409` lorry trip not `SCHEDULED`, or already confirmed
+**Rules:** allocation belongs to the supervisor's warehouse · the agency has accepted it (`ACCEPTED` or `READY_FOR_PICKUP`) · lorry is `SCHEDULED` · 0 ≤ `loadedQty` ≤ `allocatedQty` · one pickup per lorry.
+**Errors:** 400 bad quantity / item not in allocation / item twice · 403 not a supervisor, or another warehouse · 404 not found · 409 not accepted by agency, lorry not `SCHEDULED`, already confirmed.
 
 ---
 
-#### #11 `PATCH /api/shipment-trips/{shipmentTripId}/arrived`
+### #11 `PATCH /api/shipment-trips/{shipmentTripId}/arrived`
+**Who:** `AGENCY_MANAGER`
+**Changes (one transaction):** lorry → `ARRIVED` · allocation → `DELIVERED` + `received_qty` · agency stock up + `RECEIVED` movement (`reference_type = DISPATCH_ALLOCATION`) · vehicle → `AVAILABLE`
 
-| | |
-|---|---|
-| **Assignee** | Madusha |
-| **Who can call** | `AGENCY_MANAGER` |
-| **Saves to** | `shipment_trip` → `ARRIVED`, `arrivedAt` |
-| **Also changes** | allocation → `DELIVERED`, items `receivedQty`; agency stock goes up with a `RECEIVED` movement — **asks Hasuni's code** |
-
-**Request** (optional — leave out to receive everything that was loaded)
+**Request** (optional; list only items that arrived short)
 ```json
-{
-  "items": [
-    { "allocationItemId": "uuid", "receivedQty": 98 }
-  ]
-}
+{ "items": [ { "allocationItemId": "uuid", "receivedQty": 48 } ] }
 ```
-
-**Response `200`**
+**200**
 ```json
 {
-  "shipmentTripId": "uuid",
-  "status": "ARRIVED",
-  "arrivedAt": "2026-12-21T16:05:00+05:30",
+  "trip": { "shipmentTripId": "uuid", "status": "ARRIVED", "arrivedAt": "…", "…": "…" },
   "stockAdded": [
-    { "productId": "uuid", "productName": "…", "quantity": 98, "quantityOnHand": 248 }
+    { "productId": "uuid", "quantityReceived": 48, "quantityOnHand": 148 }
   ]
 }
 ```
-
-**Rules**
-- `receivedQty` between 0 and `loadedQty`.
-- Stock movement: `movementType = RECEIVED`, `referenceType = SHIPMENT_TRIP`, `referenceId = shipmentTripId`.
-- Any shortage (received < loaded) is only shown for now; recording it as a discrepancy comes later.
-
-**Errors:** `400` qty invalid · `403` other agency's trip · `404` not found · `409` not `IN_TRANSIT`
+**Rules:** lorry belongs to my agency and is `IN_TRANSIT` · allocation is `PICKED_UP` · 0 ≤ `receivedQty` ≤ `loadedQty` · if `loaded_qty` is empty, the allocated quantity is used.
+**Errors:** 400 bad quantity / unknown item / item twice · 403 another agency · 404 not found · 409 lorry not `IN_TRANSIT`, allocation not `PICKED_UP`.
 
 ---
 
-#### #12 `POST /api/trips`
-
-| | |
-|---|---|
-| **Assignee** | Madusha |
-| **Who can call** | `AGENCY_MANAGER` |
-| **Saves to** | `delivery_trip`, `trip_stop`, `outlet_allocation`, `outlet_allocation_item` |
-
-Creates a delivery trip with its shops in order, and what each shop gets. The quantities are stored in `outlet_allocation` (linked to each stop), so the agent and the delivery summary can use them.
+### #12 `POST /api/trips`
+**Who:** `AGENCY_MANAGER` · **Saves:** `delivery_trip`, `trip_stop`, `outlet_allocation`, `outlet_allocation_item`
 
 **Request**
 ```json
@@ -533,367 +349,108 @@ Creates a delivery trip with its shops in order, and what each shop gets. The qu
   "driverId": "uuid",
   "tripDate": "2026-12-22",
   "stops": [
-    {
-      "outletId": "uuid",
-      "stopSequence": 1,
-      "plannedArrivalAt": "2026-12-22T09:30:00+05:30",
-      "items": [ { "productId": "uuid", "quantity": 20 } ]
-    },
-    {
-      "outletId": "uuid",
-      "stopSequence": 2,
-      "plannedArrivalAt": "2026-12-22T10:15:00+05:30",
-      "items": [ { "productId": "uuid", "quantity": 15 } ]
-    }
+    { "outletId": "uuid", "stopSequence": 1, "plannedArrivalAt": "2026-12-22T09:30:00+05:30",
+      "items": [ { "productId": "uuid", "quantity": 20 } ] }
   ]
 }
 ```
-`driverId` and `plannedArrivalAt` are optional.
+`driverId` and `plannedArrivalAt` optional. Stop order is set by the manager (no route optimisation yet).
 
-**Response `201`:** the trip in the same shape as `GET /api/trips/today` (#13), with each stop also showing its `items`.
-
-**Rules**
-- Agent, vehicle and driver must belong to the manager's agency.
-- `tripDate` is today or later.
-- `stopSequence` values are 1, 2, 3… with no gaps or repeats; each outlet only once.
-- Total quantity per product must not be more than the agency's stock on hand.
-- Trip starts as `PLANNED`; stops as `PENDING`; outlet allocations as `CONFIRMED`.
-
-**Errors:** `400` bad sequence, empty stops, qty ≤ 0, or not enough stock · `403` agent/vehicle/driver from another agency · `404` not found
+**201:** the trip, same shape as #13.
+**Rules:** date today or later · `stopSequence` exactly 1..n · no shop twice · no product twice in a stop · agent, vehicle, driver and shops (through their area) belong to my agency · vehicle active and not `UNDER_MAINTENANCE` / `OUT_OF_SERVICE` (`ON_TRIP` allowed: trip may be for a later day) · driver and shop active · enough free stock (on hand − reserved) summed over all stops. Stock is **checked, not reserved**.
+**Errors:** 400 date / sequence / duplicates / missing fields · 403 another agency · 404 not found · 409 vehicle, driver or shop unusable, not enough stock.
 
 ---
 
-### Step 4 — Agent delivers to the shops (mobile app)
+### #13 `GET /api/trips/today`
+**Who:** `AGENT` (own trips), `AGENCY_MANAGER` (agency's trips)
 
-Trip tables belong to Madusha. Eranjana's endpoints change **only the status and time fields** on `delivery_trip` and `trip_stop`. Madusha reviews these PRs.
-
----
-
-#### #13 `GET /api/trips/today` ✅ Done
-
-| | |
-|---|---|
-| **Assignee** | Madusha |
-| **Who can call** | `AGENT` (own trips), `AGENCY_MANAGER` (agency's trips) |
-
-**Response `200`**
+**200**
 ```json
 [
   {
-    "tripId": "uuid",
-    "agencyId": "uuid",
-    "agentId": "uuid",
-    "driverId": "uuid",
-    "vehicleId": "uuid",
-    "scheduledBy": "uuid",
-    "tripDate": "2026-12-21",
-    "status": "PLANNED",
-    "startedAt": null,
-    "endedAt": null,
+    "tripId": "uuid", "agencyId": "uuid", "agentId": "uuid", "driverId": "uuid", "vehicleId": "uuid",
+    "scheduledBy": "uuid", "tripDate": "2026-12-22", "status": "PLANNED", "startedAt": null, "endedAt": null,
     "stops": [
       {
-        "tripStopId": "uuid",
-        "tripId": "uuid",
-        "outletId": "uuid",
-        "stopSequence": 1,
-        "plannedArrivalAt": "2026-12-21T09:30:00+05:30",
-        "actualArrivalAt": null,
-        "completedAt": null,
-        "status": "PENDING",
-        "failureReason": null
+        "tripStopId": "uuid", "tripId": "uuid", "outletId": "uuid", "stopSequence": 1,
+        "plannedArrivalAt": null, "actualArrivalAt": null, "completedAt": null,
+        "status": "PENDING", "failureReason": null,
+        "items": [ { "productId": "uuid", "allocatedQty": 20, "deliveredQty": 0 } ]
       }
     ]
   }
 ]
 ```
-**To add later (Madusha):** `outletName`, `outletAddress` and `items` on each stop, so the app can show them.
+Stops are in visit order.
 
 ---
 
-#### #14 `PATCH /api/trips/{tripId}/start`
+### Agency management and lists
 
-| | |
-|---|---|
-| **Assignee** | Eranjana |
-| **Who can call** | `AGENT` (own trip only) |
-| **Changes** | `delivery_trip` → `IN_PROGRESS`, `startedAt` = now |
+| Endpoint | Request | Response | Rules / errors |
+|---|---|---|---|
+| `GET /api/agency/drivers?active=` | `active` optional | `DriverResponse[]` | my agency only |
+| `POST /api/agency/drivers` | `fullName`, `nic`, `contactNumber`, `address?`, `licenceNumber`, `licenceExpiryDate` | 201 `DriverResponse` | NIC = 9 digits + V/X or 12 digits · phone 9–15 digits · licence not expired · 409 NIC or licence already used |
+| `PATCH /api/agency/drivers/{id}` | any of `fullName`, `contactNumber`, `address`, `licenceNumber`, `licenceExpiryDate`, `active` | `DriverResponse` | only sent fields change · `active:false` deactivates · 403 other agency · 409 licence used |
+| `GET /api/agency/vehicles` | — | `VehicleResponse[]` | my agency only |
+| `POST /api/agency/vehicles` | `registrationNumber`, `vehicleType`, `maxLoadKg` | 201 `VehicleResponse` | starts `AVAILABLE` · registration stored upper case · 409 already used |
+| `PATCH /api/agency/vehicles/{id}` | any of `vehicleType`, `maxLoadKg`, `operationalStatus`, `active` | `VehicleResponse` | status only `AVAILABLE` / `UNDER_MAINTENANCE` / `OUT_OF_SERVICE` (400 for `ON_TRIP`) · 409 if vehicle is `ON_TRIP` |
+| `GET /api/agency/agents?activeOnly=` | `activeOnly` optional (default false) | `AgentSummaryResponse[]` | my agency, by name · `active` = account is ACTIVE |
+| `GET /api/agency/outlets?activeOnly=` | `activeOnly` optional (default false) | `OutletSummaryResponse[]` | shops in my agency's operational areas, by name |
+| `GET /api/agency/stock?inStockOnly=` | `inStockOnly` optional (default false) | `StockItemResponse[]` | my agency, by product name · `availableQuantity` = on hand − reserved, the figure `POST /api/trips` checks |
+| `GET /api/manufacturer/agency-orders?status=` | `status` optional (`DRAFT`, `CONFIRMED`, `HANDED_OVER`, …) | `AgencyOrderResponse[]` | `MANUFACTURING_ADMIN` · newest first · with `status=CONFIRMED` only orders that can still be sent (report has no handover, no allocation yet) · 400 unknown status |
+| `GET /api/manufacturer/warehouses` | — | `WarehouseSummaryResponse[]` | `MANUFACTURING_ADMIN` · active warehouses, by name |
+| `GET /api/warehouse/shipment-trips?status=` | `status` optional (`SCHEDULED`, `IN_TRANSIT`, `ARRIVED`, `CANCELLED`) | `WarehouseShipmentTripResponse[]` | `WAREHOUSE_ADMIN`, `WAREHOUSE_SUPERVISOR` · my warehouse only · soonest pickup first · 400 unknown status |
+| `GET /api/shipment-trips` | — | `ShipmentTripResponse[]` | my agency, newest first |
+| `GET /api/trips?date=` | `date` optional | `TripResponse[]` | my agency; all trips when no date |
+| `GET /api/trips/{tripId}` | — | `TripResponse` | agent: own trip only · manager: own agency · 403 / 404 |
 
-**Request:** no body
-
-**Response `200`:** the trip (same shape as #13) with `"status": "IN_PROGRESS"`
-
-**Rules**
-- The agent must be checked in for today (`agent_day_shift` exists and has no check-out).
-- Trip date must be today.
-
-**Errors:** `403` not this agent's trip · `404` not found · `409` trip not `PLANNED`, not today, or agent not checked in
-
----
-
-#### #15 `PATCH /api/trips/{tripId}/stops/{stopId}/status`
-
-| | |
-|---|---|
-| **Assignee** | Eranjana |
-| **Who can call** | `AGENT` (own trip only) |
-| **Changes** | `trip_stop` status and times; `outlet_allocation` and items |
-| **Also changes** | on `COMPLETED`, agency stock goes down with a `DELIVERED` movement — **asks Hasuni's code** |
-
-The `UpdateTripStopStatusRequest` class already exists in `trip/dto` — extend it to this shape.
-
-**Request — arrived**
-```json
-{ "status": "ARRIVED" }
-```
-
-**Request — delivered**
-```json
-{
-  "status": "COMPLETED",
-  "items": [ { "productId": "uuid", "deliveredQty": 20 } ]
-}
-```
-If `items` is left out, everything planned for the stop counts as delivered.
-
-**Request — failed**
-```json
-{ "status": "FAILED", "failureReason": "Shop closed" }
-```
-
-**Response `200`:** the stop (same shape as a stop in #13)
-
-**Allowed changes**
-
-| From | To | Sets |
-|---|---|---|
-| `PENDING` | `ARRIVED` | `actualArrivalAt` = now |
-| `ARRIVED` | `COMPLETED` | `completedAt` = now; `deliveredQty` on items; outlet allocation `DELIVERED` (or `PARTIALLY_DELIVERED` if less than planned) |
-| `PENDING` or `ARRIVED` | `FAILED` | `failureReason` (required); outlet allocation `FAILED` |
-
-**Rules**
-- Trip must be `IN_PROGRESS`.
-- `COMPLETED` needs a proof of delivery for this stop first (#16).
-- `deliveredQty` between 0 and the planned quantity.
-- Stock movement: `movementType = DELIVERED`, `referenceType = TRIP_STOP`, `referenceId = stopId`.
-
-**Errors:** `400` missing `failureReason`, unknown status, or bad qty · `403` not this agent's trip · `404` trip or stop not found (or the stop is not on this trip) · `409` change not allowed from current status, trip not in progress, or proof missing
+`DriverResponse`: `driverId, agencyId, fullName, nic, contactNumber, address, licenceNumber, licenceExpiryDate, active`
+`VehicleResponse`: `vehicleId, agencyId, registrationNumber, vehicleType, maxLoadKg, operationalStatus, active`
+`vehicleType`: `LORRY`, `VAN`, `TRUCK`, `THREE_WHEELER`, `MOTORBIKE`
+`AgentSummaryResponse`: `agentId, employeeCode, fullName, contactNumber, active`
+`OutletSummaryResponse`: `outletId, outletCode, outletName, areaId, areaName, address, contactNumber, latitude, longitude, active`
+`StockItemResponse`: `productId, productCode, productName, unitOfMeasure, quantityOnHand, quantityReserved, availableQuantity, reorderLevel`
+`AgencyOrderResponse`: `orderId, reportId, reportFileName, agencyId, agencyName, status, createdAt, items[]` · item: `orderItemId, productId, productName, requestedQty` (orders have no order code)
+`WarehouseSummaryResponse`: `warehouseId, warehouseCode, warehouseName, address`
+`WarehouseShipmentTripResponse`: `shipmentTripId, status, expectedPickupAt, dispatchAllocationId, allocationStatus, loadingBay, agencyId, agencyName, vehicleRegistrationNumber, vehicleType, driverName, driverLicenceNumber, items[]` · item: `allocationItemId, productId, productName, allocatedQty, loadedQty` · `expectedPickupAt` falls back to the allocation's pickup time
 
 ---
 
-#### #16 `POST /api/trips/{tripId}/stops/{stopId}/proof`
+## 6. Service methods for other modules
 
-| | |
-|---|---|
-| **Assignee** | Eranjana |
-| **Who can call** | `AGENT` (own trip only) |
-| **Saves to** | `proof_of_delivery` |
+Call these instead of another module's repository.
 
-The app uploads the signature and photo files first (to storage the team agrees on) and sends the links here. File upload itself is out of this contract.
+| Module | Method | Does | Used by |
+|---|---|---|---|
+| Agency | `AgencyContextService.getManagerAgencyId(user)` | The manager's agency (403 if none) | agency services |
+| Agency | `AgencyContextService.requireSameAgency(owner, mine, name)` | 403 if the record is another agency's | agency services |
+| Warehouse | `WarehouseContextService.getWarehouseId(user)` | The admin's / supervisor's warehouse | warehouse services |
+| Warehouse | `DispatchAllocationService.applyAgencyReview(allocationId, ACCEPTED/REJECTED)` | `PENDING` → result (409 if already reviewed) | #8b |
+| Warehouse | `DispatchAllocationService.markPickedUp(allocationId, warehouseId, loadedQtyByItem)` | Loaded qty, → `PICKED_UP`, returns order id | #10 |
+| Warehouse | `DispatchAllocationService.markDelivered(allocationId, agencyId, receivedQtyByItem)` | Received qty, → `DELIVERED`, returns product lines | #11 |
+| Warehouse | `AgencyStockService.addStock(agencyId, productId, qty, referenceType, referenceId, userId)` | Stock up + `RECEIVED` movement; creates the stock row if new | #11 |
+| Shipment | `ShipmentTripService.markPickedUp(shipmentTripId)` | `SCHEDULED` → `IN_TRANSIT` | #10 |
 
-**Request**
-```json
-{
-  "receiverName": "K. Perera",
-  "signatureUrl": "https://…/signature.png",
-  "photoUrl": "https://…/photo.jpg",
-  "latitude": 7.209400,
-  "longitude": 79.838400,
-  "remarks": "Delivered in full"
-}
-```
-`photoUrl`, `latitude`, `longitude` and `remarks` are optional. Latitude and longitude must be sent together.
-
-**Response `201`**
-```json
-{
-  "podId": "uuid",
-  "tripStopId": "uuid",
-  "capturedBy": "uuid",
-  "receiverName": "K. Perera",
-  "signatureUrl": "https://…/signature.png",
-  "photoUrl": "https://…/photo.jpg",
-  "latitude": 7.2094,
-  "longitude": 79.8384,
-  "deliveredAt": "2026-12-21T09:42:00+05:30",
-  "remarks": "Delivered in full"
-}
-```
-
-**Rules**
-- Stop must be `ARRIVED`.
-- Only one proof per stop.
-
-**Errors:** `400` missing `receiverName` or `signatureUrl`, or only one of lat/lng · `403` not this agent's trip · `404` not found · `409` stop not `ARRIVED`, or proof already exists
+**Still to write:** `AgencyStockService.removeStock(…)` (for #15 delivered) · `HandoverService.markReceived(…)` (for #6).
 
 ---
 
-#### #17 `PATCH /api/trips/{tripId}/complete`
+## 7. Remaining work and order
 
-| | |
-|---|---|
-| **Assignee** | Eranjana |
-| **Who can call** | `AGENT` (own trip only) |
-| **Changes** | `delivery_trip` → `COMPLETED`, `endedAt` = now |
-
-**Request:** no body
-
-**Response `200`:** the trip (same shape as #13) with `"status": "COMPLETED"`
-
-**Rules:** trip is `IN_PROGRESS` and **every stop** is `COMPLETED`, `FAILED` or `SKIPPED`.
-
-**Errors:** `403` not this agent's trip · `404` not found · `409` trip not in progress, or stops still open (message lists how many)
+1. **Hasuni:** #6 receive handover → #7 allocate per agency (creates the dispatch schedule) · vehicle pass warehouse endpoints.
+2. **Sajan:** #2 create order → #3 confirm → #19 tracking.
+3. **Eranjana:** #14 → #16 → #15 → #17 → #18 (#15 calls `AgencyStockService.removeStock`).
+4. **Madusha:** vehicle pass table and agency endpoints → #20 delivery summary.
 
 ---
 
-#### #18 `POST /api/trips/{tripId}/report`
-
-| | |
-|---|---|
-| **Assignee** | Eranjana |
-| **Who can call** | `AGENT` (own trip only) |
-| **Saves to** | `trip_report` |
-
-**Request**
-```json
-{
-  "summary": "All stops completed. Stop 2 failed - shop closed.",
-  "reportUrl": null
-}
-```
-At least one of `summary` or `reportUrl` is required.
-
-**Response `201`**
-```json
-{
-  "tripReportId": "uuid",
-  "tripId": "uuid",
-  "submittedBy": "uuid",
-  "summary": "All stops completed. Stop 2 failed - shop closed.",
-  "reportUrl": null,
-  "submittedAt": "2026-12-21T17:00:00+05:30"
-}
-```
-
-**Rules:** trip is `COMPLETED`; only one report per trip.
-
-**Errors:** `400` both fields empty · `403` not this agent's trip · `404` not found · `409` trip not completed, or report already sent
-
----
-
-### Step 5 — Results go back to the manufacturer
-
-These two endpoints **only read** data. Nothing new is stored.
-
----
-
-#### #19 `GET /api/manufacturer/agency-orders/{orderId}/tracking`
-
-| | |
-|---|---|
-| **Assignee** | Sajan |
-| **Who can call** | `MANUFACTURING_ADMIN` |
-| **Reads** | order, handover, allocation, lorry trip (everyone's tables) |
-
-Shows where one order is now, as a timeline.
-
-**Response `200`**
-```json
-{
-  "orderId": "uuid",
-  "agencyId": "uuid",
-  "agencyName": "AG-DEV-01",
-  "currentStatus": "DISPATCHED",
-  "timeline": [
-    { "step": "ORDER_CREATED",       "at": "2026-12-21T09:00:00+05:30" },
-    { "step": "ORDER_CONFIRMED",     "at": "2026-12-21T09:05:00+05:30" },
-    { "step": "SENT_TO_WAREHOUSE",   "at": "2026-12-21T09:10:00+05:30", "reference": "HO-20261221-001" },
-    { "step": "WAREHOUSE_RECEIVED",  "at": "2026-12-21T11:00:00+05:30" },
-    { "step": "PICKED_UP",           "at": "2026-12-21T14:20:00+05:30" },
-    { "step": "ARRIVED_AT_AGENCY",   "at": "2026-12-21T16:05:00+05:30" }
-  ],
-  "items": [
-    { "productId": "uuid", "productName": "…", "requestedQty": 100, "allocatedQty": 100, "loadedQty": 100, "receivedQty": 98 }
-  ]
-}
-```
-Steps not reached yet are left out of `timeline`.
-
-**Errors:** `404` order not found
-
----
-
-#### #20 `GET /api/manufacturer/delivery-summary?from=2026-12-01&to=2026-12-31&agencyId=…`
-
-| | |
-|---|---|
-| **Assignee** | Madusha |
-| **Who can call** | `MANUFACTURING_ADMIN` |
-| **Reads** | `delivery_trip`, `trip_stop`, `outlet_allocation_item`, `proof_of_delivery` |
-
-How much reached the shops, per agency and product. `from` and `to` are required; `agencyId` is optional.
-
-**Response `200`**
-```json
-{
-  "from": "2026-12-01",
-  "to": "2026-12-31",
-  "agencies": [
-    {
-      "agencyId": "uuid",
-      "agencyName": "AG-DEV-01",
-      "tripsCompleted": 4,
-      "stopsCompleted": 11,
-      "stopsFailed": 1,
-      "products": [
-        { "productId": "uuid", "productName": "…", "plannedQty": 300, "deliveredQty": 285 }
-      ]
-    }
-  ]
-}
-```
-
-**Rules:** counts trips by `tripDate` within the range; only trips that are `COMPLETED`.
-
-**Errors:** `400` missing dates or `from` after `to`
-
----
-
-## 6. Service methods each owner must provide
-
-When someone else's endpoint changes your table, they call one of these methods in your service.
-
-| Owner | Method (suggested name) | Called by |
-|---|---|---|
-| Sajan | `HandoverService.markReceived(handoverId, userId)` | Hasuni (#6) |
-| Sajan | `AgencyOrderService.addAllocatedQty(orderItemId, qty)` | Hasuni (#7) |
-| Sajan | `AgencyOrderService.markDispatched(orderId)` | Hasuni (#10) |
-| Hasuni | `AllocationService.markDelivered(allocationId, receivedQtys)` | Madusha (#11) |
-| Hasuni | `AgencyStockService.addStock(agencyId, productId, qty, reference, userId)` | Madusha (#11) |
-| Hasuni | `AgencyStockService.removeStock(agencyId, productId, qty, reference, userId)` | Eranjana (#15) |
-| Madusha | `ShipmentTripService.markPickedUp(shipmentTripId)` | Hasuni (#10) |
-
-Each method checks the status itself and throws `ConflictException` if the change is not allowed.
-
----
-
-## 7. Build order
-
-1. **Start now on seed data, all at the same time**
-    - Eranjana: #14 → #16 → #15 → #17 → #18 (the seed already has a trip for `agent@nexus.lk`; change its date to today to test)
-    - Sajan: #2 → #3 → #4, plus the service methods in section 6
-    - Hasuni: #5 → #6 → #7 → #8 → #10, plus the service methods in section 6
-    - Madusha: #9 → #11 → #12, plus `ShipmentTripService.markPickedUp`
-2. **Join the steps:** run the whole flow once with fresh data from #2 to #18.
-3. **Last:** #19 (Sajan) and #20 (Madusha), because they read everyone's data.
-
----
-
-## 8. Not in this version (add later)
-
+## 8. Not in this version
 - SAP file upload and review
-- Dispatch schedule screens and supervisor loading steps (`READY_FOR_PICKUP`)
-- Agency accept/reject of an allocation (`dispatch_review`)
-- Lorry statuses `AT_WAREHOUSE` and `LOADED`; shortage and damage records (`dispatch_discrepancy`)
-- Driver, vehicle and maintenance management
+- Supervisor loading steps (`READY_FOR_PICKUP`) and lorry statuses `AT_WAREHOUSE`, `LOADED`
+- Shortage and damage records (`dispatch_discrepancy`)
+- Vehicle maintenance records
 - Next orders, delivery issues, location tracking, notifications
 - File upload for signatures and photos
+- Route optimisation for stop order

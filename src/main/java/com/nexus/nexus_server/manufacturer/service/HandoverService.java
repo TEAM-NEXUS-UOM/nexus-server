@@ -102,6 +102,30 @@ public class HandoverService {
         return HandoverMapper.toResponse(handover, items);
     }
 
+    /**
+     * The warehouse receives a SENT handover: it becomes RECEIVED, with who received it and when.
+     * Called by the warehouse module (HandoverReceiptService), which then plans the pickups.
+     */
+    @Transactional
+    public HandoverResponse markReceived(UUID handoverId, UUID warehouseId, UUID receivedBy) {
+        WarehouseHandover handover = warehouseHandoverRepository.findById(handoverId)
+                .orElseThrow(() -> new ResourceNotFoundException("Handover not found"));
+        if (!warehouseId.equals(handover.getWarehouseId())) {
+            throw new AccessDeniedException("This handover was sent to another warehouse");
+        }
+        if (!HandoverStatus.SENT.name().equals(handover.getStatus())) {
+            throw new ConflictException("Handover is " + handover.getStatus() + "; only SENT handovers can be received");
+        }
+
+        handover.setStatus(HandoverStatus.RECEIVED.name());
+        handover.setReceivedBy(receivedBy);
+        handover.setReceivedAt(AppTime.now());
+
+        List<WarehouseHandoverItem> items = warehouseHandoverItemRepository
+                .findByWarehouseHandover_HandoverIdIn(List.of(handoverId));
+        return HandoverMapper.toResponse(handover, items);
+    }
+
     /** Loads the orders (no repeats); each must exist and be CONFIRMED. */
     private List<AgencyOrder> loadOrders(List<UUID> requestedIds) {
         Set<UUID> orderIds = new LinkedHashSet<>(requestedIds);
