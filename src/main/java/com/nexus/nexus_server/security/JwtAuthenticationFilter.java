@@ -1,19 +1,20 @@
-
 package com.nexus.nexus_server.security;
 
+import com.nexus.nexus_server.auth.entity.AppUser;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.springframework.security.core.AuthenticationException;
 
 import java.io.IOException;
 
@@ -22,6 +23,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
+
     @Value("${app.security.enabled:true}")
     private boolean securityEnabled;
 
@@ -39,16 +41,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
+
         if (!securityEnabled) {
             filterChain.doFilter(request, response);
             return;
         }
 
+        final String authHeader = request.getHeader("Authorization");
 
-        final String authHeader =
-                request.getHeader("Authorization");
-
-        // Check whether the Authorization header contains a Bearer token
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
@@ -60,8 +60,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String email = jwtService.extractUsername(jwt);
 
             if (email != null &&
-                    SecurityContextHolder.getContext()
-                            .getAuthentication() == null) {
+                    SecurityContextHolder.getContext().getAuthentication() == null) {
 
                 UserDetails userDetails =
                         userDetailsService.loadUserByUsername(email);
@@ -70,6 +69,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         && userDetails.isAccountNonLocked()
                         && jwtService.isTokenValid(jwt, userDetails)) {
 
+                    AppUser user = ((CustomUserDetails) userDetails).getUser();
+
+                    boolean isChangePasswordRequest =
+                            HttpMethod.PATCH.matches(request.getMethod())
+                                    && "/api/auth/change-password".equals(
+                                            request.getServletPath()
+                                    );
+
+                    // First-login users may only change their initial password.
+                    if (user.isMustChangePassword() && !isChangePasswordRequest) {
+                        response.sendError(
+                                HttpServletResponse.SC_FORBIDDEN,
+                                "You must change your initial password before accessing the system."
+                        );
+                        return;
+                    }
 
                     UsernamePasswordAuthenticationToken authentication =
                             new UsernamePasswordAuthenticationToken(
@@ -88,7 +103,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
 
-
         } catch (JwtException | IllegalArgumentException |
                  AuthenticationException exception) {
 
@@ -98,15 +112,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    // This skips JWT authentication filter for swagger and open-api docs
+    // Skip JWT authentication for Swagger and OpenAPI documentation.
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-
         String path = request.getServletPath();
 
         return path.startsWith("/v3/api-docs")
                 || path.startsWith("/swagger-ui")
                 || path.equals("/swagger-ui.html");
     }
-
 }
