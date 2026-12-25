@@ -1,7 +1,8 @@
+
 package com.nexus.nexus_server.manufacturer.mapper;
 
-import com.nexus.nexus_server.manufacturer.dto.AgencyOrderItemResponse;
-import com.nexus.nexus_server.manufacturer.dto.AgencyOrderResponse;
+import com.nexus.nexus_server.manufacturer.dto.response.AgencyOrderItemResponse;
+import com.nexus.nexus_server.manufacturer.dto.response.AgencyOrderResponse;
 import com.nexus.nexus_server.manufacturer.dto.WarehouseSummaryResponse;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrder;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrderItem;
@@ -9,14 +10,22 @@ import com.nexus.nexus_server.warehouse.entity.Warehouse;
 
 import java.util.List;
 
-/** Converts orders and warehouses into the manufacturer's list responses. Call it inside a transaction (lazy relations). */
+/**
+ * Converts orders and warehouses into the manufacturer's response DTOs.
+ *
+ * Call these methods inside a transaction because some entity relationships
+ * may be lazily loaded.
+ */
 public final class AgencyOrderMapper {
 
     private AgencyOrderMapper() {
-        // Utility class: only static methods, no instances
+        // Utility class: only static methods, no instances.
     }
 
-    public static AgencyOrderResponse toResponse(AgencyOrder order, List<AgencyOrderItem> items) {
+    public static AgencyOrderResponse toResponse(
+            AgencyOrder order,
+            List<AgencyOrderItem> items
+    ) {
         return new AgencyOrderResponse(
                 order.getOrderId(),
                 order.getSapReport().getReportId(),
@@ -25,11 +34,15 @@ public final class AgencyOrderMapper {
                 order.getAgency().getAgencyName(),
                 order.getStatus(),
                 order.getCreatedAt(),
-                items.stream().map(AgencyOrderMapper::toItemResponse).toList()
+                items.stream()
+                        .map(AgencyOrderMapper::toItemResponse)
+                        .toList()
         );
     }
 
-    public static AgencyOrderItemResponse toItemResponse(AgencyOrderItem item) {
+    public static AgencyOrderItemResponse toItemResponse(
+            AgencyOrderItem item
+    ) {
         return new AgencyOrderItemResponse(
                 item.getOrderItemId(),
                 item.getProduct().getProductId(),
@@ -38,7 +51,9 @@ public final class AgencyOrderMapper {
         );
     }
 
-    public static WarehouseSummaryResponse toResponse(Warehouse warehouse) {
+    public static WarehouseSummaryResponse toResponse(
+            Warehouse warehouse
+    ) {
         return new WarehouseSummaryResponse(
                 warehouse.getWarehouseId(),
                 warehouse.getWarehouseCode(),
