@@ -1,6 +1,6 @@
 package com.nexus.nexus_server.warehouse.controller;
 
-import com.nexus.nexus_server.manufacturer.dto.HandoverResponse;
+import com.nexus.nexus_server.manufacturer.dto.response.HandoverResponse;
 import com.nexus.nexus_server.manufacturer.enums.HandoverStatus;
 import com.nexus.nexus_server.security.CustomUserDetails;
 import com.nexus.nexus_server.warehouse.dto.HandoverReceivedResponse;

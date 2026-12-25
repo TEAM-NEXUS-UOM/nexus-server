@@ -1,6 +1,6 @@
 package com.nexus.nexus_server.manufacturer.controller;
 
-import com.nexus.nexus_server.manufacturer.dto.AgencyOrderResponse;
+import com.nexus.nexus_server.manufacturer.dto.response.AgencyOrderResponse;
 import com.nexus.nexus_server.manufacturer.dto.WarehouseSummaryResponse;
 import com.nexus.nexus_server.manufacturer.enums.AgencyOrderStatus;
 import com.nexus.nexus_server.manufacturer.service.AgencyOrderQueryService;
