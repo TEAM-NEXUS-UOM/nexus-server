@@ -17,13 +17,17 @@ import com.nexus.nexus_server.common.enums.Role;
 import com.nexus.nexus_server.common.exception.BadRequestException;
 import com.nexus.nexus_server.common.exception.ConflictException;
 import com.nexus.nexus_server.common.util.AppTime;
+import com.nexus.nexus_server.product.entity.Product;
+import com.nexus.nexus_server.product.repository.ProductRepository;
 import com.nexus.nexus_server.security.CustomUserDetails;
 import com.nexus.nexus_server.trip.dto.CreateTripRequest;
 import com.nexus.nexus_server.trip.dto.CreateTripStopRequest;
 import com.nexus.nexus_server.trip.dto.TripItemRequest;
 import com.nexus.nexus_server.trip.dto.TripDetailResponse;
 import com.nexus.nexus_server.trip.dto.TripResponse;
+import com.nexus.nexus_server.trip.entity.OutletAllocation;
 import com.nexus.nexus_server.trip.entity.OutletAllocationItem;
+import com.nexus.nexus_server.trip.entity.TripStop;
 import com.nexus.nexus_server.trip.enums.DeliveryTripStatus;
 import com.nexus.nexus_server.trip.repository.DeliveryIssueRepository;
 import com.nexus.nexus_server.trip.repository.DeliveryTripRepository;
@@ -72,6 +76,7 @@ class TripServiceTest {
     @Mock private OperationalAreaRepository operationalAreaRepository;
     @Mock private AgencyInventoryRepository agencyInventoryRepository;
     @Mock private DeliveryIssueRepository deliveryIssueRepository;
+    @Mock private ProductRepository productRepository;
 
     @InjectMocks private TripService service;
 
@@ -83,6 +88,7 @@ class TripServiceTest {
         givenOutlet(OUTLET_1);
         givenOutlet(OUTLET_2);
         givenStock(100);
+        givenProduct(PRODUCT_ID, "Widget A");
         when(outletAllocationItemRepository.save(any(OutletAllocationItem.class)))
                 .thenAnswer(call -> call.getArgument(0));
 
@@ -95,6 +101,7 @@ class TripServiceTest {
         assertEquals(2, response.stops().size());
         assertEquals(OUTLET_1, response.stops().get(0).outletId());
         assertEquals(20, response.stops().get(0).items().get(0).allocatedQty());
+        assertEquals("Widget A", response.stops().get(0).items().get(0).productName());
     }
 
     @Test
@@ -189,6 +196,49 @@ class TripServiceTest {
         assertEquals(tripId, response.tripId());
     }
 
+    @Test
+    void getTrip_withStopsAndItems_includesProductName() {
+        UUID tripId = UUID.randomUUID();
+        UUID stopId = UUID.randomUUID();
+        UUID allocationId = UUID.randomUUID();
+
+        TripStop stop = new TripStop();
+        stop.setTripStopId(stopId);
+        stop.setTripId(tripId);
+        stop.setOutletId(OUTLET_1);
+        stop.setStopSequence(1);
+
+        OutletAllocation allocation = new OutletAllocation();
+        allocation.setAllocationId(allocationId);
+        allocation.setTripStopId(stopId);
+
+        OutletAllocationItem item = new OutletAllocationItem();
+        item.setAllocationId(allocationId);
+        item.setProductId(PRODUCT_ID);
+        item.setAllocatedQty(12);
+        item.setDeliveredQty(4);
+
+        RetailOutlet outlet = new RetailOutlet();
+        outlet.setOutletId(OUTLET_1);
+        outlet.setOutletName("Corner Shop");
+
+        when(deliveryTripRepository.findById(tripId)).thenReturn(Optional.of(trip(tripId, MY_AGENCY, AGENT_ID)));
+        when(tripStopRepository.findByTripIdOrderByStopSequenceAsc(tripId)).thenReturn(List.of(stop));
+        when(retailOutletRepository.findAllById(List.of(OUTLET_1))).thenReturn(List.of(outlet));
+        when(outletAllocationRepository.findByTripStopIdIn(List.of(stopId))).thenReturn(List.of(allocation));
+        when(outletAllocationItemRepository.findByAllocationIdIn(any())).thenReturn(List.of(item));
+        givenProduct(PRODUCT_ID, "Milk Pack 1L");
+
+        TripDetailResponse response = service.getTrip(tripId, agentUser());
+
+        assertEquals(1, response.stops().size());
+        assertEquals(1, response.stops().get(0).items().size());
+        assertEquals(PRODUCT_ID, response.stops().get(0).items().get(0).productId());
+        assertEquals("Milk Pack 1L", response.stops().get(0).items().get(0).productName());
+        assertEquals(12, response.stops().get(0).items().get(0).allocatedQty());
+        assertEquals(4, response.stops().get(0).items().get(0).deliveredQty());
+    }
+
     private com.nexus.nexus_server.trip.entity.DeliveryTrip trip(UUID tripId, UUID agencyId, UUID agentId) {
         var trip = new com.nexus.nexus_server.trip.entity.DeliveryTrip();
         trip.setTripId(tripId);
@@ -258,6 +308,13 @@ class TripServiceTest {
         inventory.setQuantityReserved(0);
         when(agencyInventoryRepository.findByAgencyIdAndProductId(MY_AGENCY, PRODUCT_ID))
                 .thenReturn(Optional.of(inventory));
+    }
+
+    private void givenProduct(UUID productId, String productName) {
+        Product product = new Product();
+        product.setProductId(productId);
+        product.setProductName(productName);
+        when(productRepository.findAllById(any())).thenReturn(List.of(product));
     }
 
     private CustomUserDetails managerUser() {
