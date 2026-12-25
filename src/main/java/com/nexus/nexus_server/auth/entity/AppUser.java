@@ -1,8 +1,18 @@
+
 package com.nexus.nexus_server.auth.entity;
 
 import com.nexus.nexus_server.common.enums.AccountStatus;
 import com.nexus.nexus_server.common.enums.Role;
-import jakarta.persistence.*;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
 import lombok.Getter;
 import lombok.Setter;
 
@@ -61,4 +71,17 @@ public class AppUser {
     @Column(name = "deactivated_by")
     private UUID deactivatedBy;
 
+    // Login lockout fields
+    @Column(name = "failed_login_attempts", nullable = false)
+    private int failedLoginAttempts = 0;
+
+    @Column(name = "locked_at")
+    private OffsetDateTime lockedAt;
+
+    // JWT token version used to invalidate old tokens.
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion = 0;
+
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword = false;
 }

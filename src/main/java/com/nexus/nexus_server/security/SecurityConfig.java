@@ -86,7 +86,10 @@ public class SecurityConfig {
 
                     auth.requestMatchers(
                             HttpMethod.POST,
-                            "/api/auth/login"
+                            "/api/auth/login",
+                            "/api/auth/forgot-password",
+                            "/api/auth/verify-otp",
+                            "/api/auth/reset-password"
                     ).permitAll();
 
 

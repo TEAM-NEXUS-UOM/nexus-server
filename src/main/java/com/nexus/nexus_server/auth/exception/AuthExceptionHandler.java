@@ -1,55 +1,62 @@
 
 package com.nexus.nexus_server.auth.exception;
 
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
+import java.util.Map;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
-import org.springframework.security.core.AuthenticationException;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import java.util.HashMap;
-import java.util.Map;
-
 @RestControllerAdvice
-@Order(Ordered.HIGHEST_PRECEDENCE)
 public class AuthExceptionHandler {
-//handling 401
-    @ExceptionHandler({
-            BadCredentialsException.class,
-            DisabledException.class,
-            LockedException.class
-    })
-    public ResponseEntity<Map<String, String>> handleAuth(
-            AuthenticationException ex
-    ) {
-        String message = "Invalid email or password";
+
+    // Handle custom login-attempt warnings and role-based lock messages.
+    @ExceptionHandler(LoginAttemptException.class)
+    public ResponseEntity<Map<String, String>> handleLoginAttempt(
+            LoginAttemptException exception) {
 
         return ResponseEntity
                 .status(HttpStatus.UNAUTHORIZED)
-                .body(Map.of("error", message));
-    }
-//handling 400
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, String>> handleValidation(
-            MethodArgumentNotValidException exception)
-            {
-
-                Map<String, String> errorsMap = new HashMap<>();
-                var errors = exception.getBindingResult().getFieldErrors();
-                for (var error : errors) {
-                    errorsMap.put(error.getField(), error.getDefaultMessage());
-
-                }
-
-                return ResponseEntity
-                        .status(HttpStatus.BAD_REQUEST)
-                        .body(errorsMap);
+                .body(Map.of("error", exception.getMessage()));
     }
 
+    // Handle accounts rejected by Spring Security as locked.
+    @ExceptionHandler(LockedException.class)
+    public ResponseEntity<Map<String, String>> handleLocked(
+            LockedException exception) {
+
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of(
+                        "error",
+                        "Your account is locked. Please contact your administrator."
+                ));
+    }
+
+    // Handle incorrect email or password.
+    @ExceptionHandler(BadCredentialsException.class)
+    public ResponseEntity<Map<String, String>> handleBadCredentials(
+            BadCredentialsException exception) {
+
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("error", "Invalid email or password"));
+    }
+
+    // Handle disabled accounts.
+    @ExceptionHandler(DisabledException.class)
+    public ResponseEntity<Map<String, String>> handleDisabled(
+            DisabledException exception) {
+
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of(
+                        "error",
+                        "Your account is disabled. Please contact your administrator."
+                ));
+    }
 }

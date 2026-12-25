@@ -1,4 +1,4 @@
-package com.nexus.nexus_server.manufacturer.dto;
+package com.nexus.nexus_server.manufacturer.dto.response;
 
 import java.util.UUID;
 

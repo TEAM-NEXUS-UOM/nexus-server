@@ -1,6 +1,6 @@
 package com.nexus.nexus_server.warehouse.dto;
 
-import com.nexus.nexus_server.manufacturer.dto.HandoverResponse;
+import com.nexus.nexus_server.manufacturer.dto.response.HandoverResponse;
 
 import java.util.List;
 import java.util.UUID;
