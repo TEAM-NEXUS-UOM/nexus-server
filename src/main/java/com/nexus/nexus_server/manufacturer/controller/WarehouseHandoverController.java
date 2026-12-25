@@ -1,7 +1,7 @@
 package com.nexus.nexus_server.manufacturer.controller;
 
-import com.nexus.nexus_server.manufacturer.dto.CreateHandoverRequest;
-import com.nexus.nexus_server.manufacturer.dto.HandoverResponse;
+import com.nexus.nexus_server.manufacturer.dto.request.CreateHandoverRequest;
+import com.nexus.nexus_server.manufacturer.dto.response.HandoverResponse;
 import com.nexus.nexus_server.manufacturer.service.HandoverService;
 import com.nexus.nexus_server.security.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
