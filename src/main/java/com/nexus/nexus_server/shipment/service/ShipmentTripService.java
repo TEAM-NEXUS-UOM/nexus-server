@@ -61,6 +61,7 @@ public class ShipmentTripService {
     private final AgencyManagerRepository agencyManagerRepository;
     private final DispatchAllocationService dispatchAllocationService;
     private final AgencyStockService agencyStockService;
+    private final VehiclePassService vehiclePassService;
 
     public ShipmentTripService(
             ShipmentTripRepository shipmentTripRepository,
@@ -70,7 +71,8 @@ public class ShipmentTripService {
             AgentRepository agentRepository,
             AgencyManagerRepository agencyManagerRepository,
             DispatchAllocationService dispatchAllocationService,
-            AgencyStockService agencyStockService
+            AgencyStockService agencyStockService,
+            VehiclePassService vehiclePassService
     ) {
         this.shipmentTripRepository = shipmentTripRepository;
         this.dispatchAllocationRepository = dispatchAllocationRepository;
@@ -80,6 +82,7 @@ public class ShipmentTripService {
         this.agencyManagerRepository = agencyManagerRepository;
         this.dispatchAllocationService = dispatchAllocationService;
         this.agencyStockService = agencyStockService;
+        this.vehiclePassService = vehiclePassService;
     }
 
     /**
@@ -107,7 +110,13 @@ public class ShipmentTripService {
         // Saved automatically when the transaction ends (Hibernate dirty checking)
         vehicle.setOperationalStatus(VehicleStatus.ON_TRIP);
 
-        return ShipmentTripMapper.toResponse(shipmentTripRepository.save(trip));
+        ShipmentTrip savedTrip = shipmentTripRepository.save(trip);
+
+        // The warehouse issues this pass later; same transaction, so trip and pass are saved together
+
+        vehiclePassService.requestPass(savedTrip, allocation);
+
+        return ShipmentTripMapper.toResponse(savedTrip);
     }
 
     /** All lorry trips of the manager's agency, newest first. */

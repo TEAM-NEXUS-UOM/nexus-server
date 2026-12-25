@@ -62,7 +62,7 @@ class ShipmentTripServiceTest {
     @Mock private DriverRepository driverRepository;
     @Mock private AgentRepository agentRepository;
     @Mock private AgencyManagerRepository agencyManagerRepository;
-
+    @Mock private VehiclePassService vehiclePassService;
     @Mock private DispatchAllocationService dispatchAllocationService;
     @Mock private AgencyStockService agencyStockService;
 
@@ -88,6 +88,7 @@ class ShipmentTripServiceTest {
         assertEquals(MANAGER_ID, response.scheduledBy());
         assertEquals(AGENT_ID, response.agentId());
         assertEquals(VehicleStatus.ON_TRIP, vehicle.getOperationalStatus());
+        verify(vehiclePassService).requestPass(any(ShipmentTrip.class), any(DispatchAllocation.class));
     }
 
     @Test
@@ -134,6 +135,7 @@ class ShipmentTripServiceTest {
         assertThrows(ConflictException.class, () -> service.createShipmentTrip(request(), managerUser()));
         verify(shipmentTripRepository, never()).save(any());
         assertEquals(VehicleStatus.AVAILABLE, vehicle.getOperationalStatus());
+        verifyNoInteractions(vehiclePassService);
     }
 
     // ---------- markPickedUp ----------
