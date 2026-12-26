@@ -47,7 +47,7 @@ public final class TripMapper {
         );
     }
 
-    public static TripItemResponse toItemResponse(OutletAllocationItem item) {
-        return new TripItemResponse(item.getProductId(), item.getAllocatedQty(), item.getDeliveredQty());
+    public static TripItemResponse toItemResponse(OutletAllocationItem item, String productName) {
+        return new TripItemResponse(item.getProductId(), productName, item.getAllocatedQty(), item.getDeliveredQty());
     }
 }
