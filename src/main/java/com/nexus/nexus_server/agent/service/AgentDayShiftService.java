@@ -120,7 +120,6 @@ public class AgentDayShiftService {
         return toResponse(saved);
     }
 
-    @Transactional(readOnly = true)
     public AgentDayShiftResponse getTodayShift(CustomUserDetails userDetails) {
         UUID agentId = requireAgentUserId(userDetails);
         LocalDate today = AppTime.today();

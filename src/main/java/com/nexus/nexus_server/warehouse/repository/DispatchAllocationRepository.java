@@ -7,6 +7,11 @@ import java.util.UUID;
 public interface DispatchAllocationRepository extends JpaRepository<DispatchAllocation, UUID> {
     java.util.List<DispatchAllocation> findByScheduleId(UUID scheduleId);
 
+    // Which of these orders already have an allocation (one allocation per order)
+    @org.springframework.data.jpa.repository.Query("SELECT a.orderId FROM DispatchAllocation a WHERE a.orderId IN :orderIds")
+    java.util.List<UUID> findOrderIdsWithAllocation(
+            @org.springframework.data.repository.query.Param("orderIds") java.util.Collection<UUID> orderIds);
+
     // Goods set aside for one agency, nearest pickup first
     java.util.List<DispatchAllocation> findByAgencyIdOrderByPickupScheduledAtDesc(UUID agencyId);
 

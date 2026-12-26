@@ -33,6 +33,10 @@ public class ShipmentTrip {
     @Column(name = "driver_id", nullable = false)
     private UUID driverId;
 
+    // The agent who goes with the lorry; empty only on trips made before agents were added
+    @Column(name = "agent_id")
+    private UUID agentId;
+
     // The agency manager who sent the lorry
     @Column(name = "scheduled_by", nullable = false)
     private UUID scheduledBy;

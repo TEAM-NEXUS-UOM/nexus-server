@@ -12,6 +12,10 @@ public class LoginResponse {
     private String fullName;
     private String email;
     private String role;
+    /** Set only for agency managers; null for other roles. */
+    private UUID agencyId;
+    /** Set only for warehouse admins and supervisors; null for other roles. */
+    private UUID warehouseId;
 
     public LoginResponse() {
     }
@@ -23,7 +27,9 @@ public class LoginResponse {
             UUID userId,
             String fullName,
             String email,
-            String role
+            String role,
+            UUID agencyId,
+            UUID warehouseId
     ) {
         this.message = message;
         this.accessToken = accessToken;
@@ -32,6 +38,8 @@ public class LoginResponse {
         this.fullName = fullName;
         this.email = email;
         this.role = role;
+        this.agencyId = agencyId;
+        this.warehouseId = warehouseId;
     }
 
     public String getMessage() {
@@ -60,5 +68,13 @@ public class LoginResponse {
 
     public String getRole() {
         return role;
+    }
+
+    public UUID getAgencyId() {
+        return agencyId;
+    }
+
+    public UUID getWarehouseId() {
+        return warehouseId;
     }
 }

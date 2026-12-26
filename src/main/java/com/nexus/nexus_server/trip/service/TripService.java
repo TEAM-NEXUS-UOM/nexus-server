@@ -21,18 +21,29 @@ import com.nexus.nexus_server.common.util.AppTime;
 import com.nexus.nexus_server.security.CustomUserDetails;
 import com.nexus.nexus_server.trip.dto.CreateTripRequest;
 import com.nexus.nexus_server.trip.dto.CreateTripStopRequest;
+import com.nexus.nexus_server.trip.dto.DeliveryIssueResponse;
+import com.nexus.nexus_server.trip.dto.ReportDeliveryIssueRequest;
+import com.nexus.nexus_server.trip.dto.TripDetailResponse;
+import com.nexus.nexus_server.trip.dto.TripDriverDto;
 import com.nexus.nexus_server.trip.dto.TripItemRequest;
 import com.nexus.nexus_server.trip.dto.TripItemResponse;
 import com.nexus.nexus_server.trip.dto.TripResponse;
+import com.nexus.nexus_server.trip.dto.TripStopDetailResponse;
 import com.nexus.nexus_server.trip.dto.TripStopResponse;
+import com.nexus.nexus_server.trip.dto.TripVehicleDto;
+import com.nexus.nexus_server.trip.dto.UpdateTripStatusRequest;
+import com.nexus.nexus_server.trip.dto.UpdateTripStopStatusRequest;
+import com.nexus.nexus_server.trip.entity.DeliveryIssue;
 import com.nexus.nexus_server.trip.entity.DeliveryTrip;
 import com.nexus.nexus_server.trip.entity.OutletAllocation;
 import com.nexus.nexus_server.trip.entity.OutletAllocationItem;
 import com.nexus.nexus_server.trip.entity.TripStop;
+import com.nexus.nexus_server.trip.enums.DeliveryIssueStatus;
 import com.nexus.nexus_server.trip.enums.DeliveryTripStatus;
 import com.nexus.nexus_server.trip.enums.OutletAllocationStatus;
 import com.nexus.nexus_server.trip.enums.TripStopStatus;
 import com.nexus.nexus_server.trip.mapper.TripMapper;
+import com.nexus.nexus_server.trip.repository.DeliveryIssueRepository;
 import com.nexus.nexus_server.trip.repository.DeliveryTripRepository;
 import com.nexus.nexus_server.trip.repository.OutletAllocationItemRepository;
 import com.nexus.nexus_server.trip.repository.OutletAllocationRepository;
@@ -44,6 +55,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -53,6 +65,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /** Delivery trips: an agent, a vehicle and the shops they deliver to on one day. */
@@ -76,6 +89,7 @@ public class TripService {
     private final RetailOutletRepository retailOutletRepository;
     private final OperationalAreaRepository operationalAreaRepository;
     private final AgencyInventoryRepository agencyInventoryRepository;
+    private final DeliveryIssueRepository deliveryIssueRepository;
 
     public TripService(
             DeliveryTripRepository deliveryTripRepository,
@@ -88,7 +102,8 @@ public class TripService {
             DriverRepository driverRepository,
             RetailOutletRepository retailOutletRepository,
             OperationalAreaRepository operationalAreaRepository,
-            AgencyInventoryRepository agencyInventoryRepository
+            AgencyInventoryRepository agencyInventoryRepository,
+            DeliveryIssueRepository deliveryIssueRepository
     ) {
         this.deliveryTripRepository = deliveryTripRepository;
         this.tripStopRepository = tripStopRepository;
@@ -101,6 +116,7 @@ public class TripService {
         this.retailOutletRepository = retailOutletRepository;
         this.operationalAreaRepository = operationalAreaRepository;
         this.agencyInventoryRepository = agencyInventoryRepository;
+        this.deliveryIssueRepository = deliveryIssueRepository;
     }
 
     // ===================== read =====================
@@ -138,9 +154,12 @@ public class TripService {
         return toResponses(trips);
     }
 
-    /** One trip with its stops and items. Managers see their agency's trips; agents see their own. */
+    /**
+     * One trip with its driver, vehicle, shops and items.
+     * Managers see their agency's trips; agents see their own.
+     */
     @Transactional(readOnly = true)
-    public TripResponse getTrip(UUID tripId, CustomUserDetails user) {
+    public TripDetailResponse getTrip(UUID tripId, CustomUserDetails user) {
         DeliveryTrip trip = deliveryTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip not found"));
 
@@ -154,7 +173,34 @@ public class TripService {
         } else {
             throw new AccessDeniedException("You are not authorized to access trips");
         }
-        return toResponses(List.of(trip)).get(0);
+
+        TripDriverDto driver = trip.getDriverId() == null
+                ? null
+                : driverRepository.findById(trip.getDriverId())
+                        .map(d -> new TripDriverDto(
+                                d.getDriverId(), d.getFullName(), d.getContactNumber(), d.getLicenceNumber()))
+                        .orElse(null);
+        TripVehicleDto vehicle = vehicleRepository.findById(trip.getVehicleId())
+                .map(v -> new TripVehicleDto(
+                        v.getVehicleId(), v.getRegistrationNumber(), v.getVehicleType(),
+                        v.getMaxLoadKg(), v.getOperationalStatus()))
+                .orElse(null);
+
+        return new TripDetailResponse(
+                trip.getTripId(),
+                trip.getAgencyId(),
+                trip.getAgentId(),
+                trip.getDriverId(),
+                trip.getVehicleId(),
+                trip.getScheduledBy(),
+                trip.getTripDate(),
+                trip.getStatus(),
+                trip.getStartedAt(),
+                trip.getEndedAt(),
+                driver,
+                vehicle,
+                mapToStopDetails(tripStopRepository.findByTripIdOrderByStopSequenceAsc(tripId))
+        );
     }
 
     // ===================== create =====================
@@ -203,6 +249,355 @@ public class TripService {
                 .toList();
 
         return TripMapper.toResponse(trip, stopResponses);
+    }
+
+    // ===================== agent: skipped stops =====================
+
+    public List<TripStopDetailResponse> getSkippedStopsByTripId(
+            UUID tripId,
+            CustomUserDetails userDetails) {
+        UUID userId = userDetails.getUserId();
+        Role role = userDetails.getUser().getRole();
+
+        if (role != Role.AGENT && role != Role.AGENCY_MANAGER) {
+            throw new AccessDeniedException(
+                    "You are not authorized to access trip stops");
+        }
+
+        DeliveryTrip trip = deliveryTripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Trip not found with id: " + tripId));
+
+        if (role == Role.AGENT) {
+            if (!trip.getAgentId().equals(userId)) {
+                throw new AccessDeniedException(
+                        "You are not authorized to access stops for this trip");
+            }
+        } else {
+            AgencyManager agencyManager = agencyManagerRepository.findById(userId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Agency manager not found"));
+
+            if (!trip.getAgencyId().equals(agencyManager.getAgencyId())) {
+                throw new AccessDeniedException(
+                        "You are not authorized to access stops for this trip");
+            }
+        }
+
+        List<TripStop> skippedStops = tripStopRepository
+                .findByTripIdAndStatusOrderByStopSequenceAsc(tripId, TripStopStatus.SKIPPED);
+
+        return mapToStopDetails(skippedStops);
+    }
+
+    public List<TripStopDetailResponse> getAllSkippedStops(CustomUserDetails userDetails) {
+        UUID userId = userDetails.getUserId();
+        Role role = userDetails.getUser().getRole();
+
+        List<DeliveryTrip> trips;
+
+        if (role == Role.AGENT) {
+            trips = deliveryTripRepository.findByAgentIdOrderByTripDateDesc(userId);
+        } else if (role == Role.AGENCY_MANAGER) {
+            AgencyManager agencyManager = agencyManagerRepository.findById(userId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Agency manager not found"));
+            trips = deliveryTripRepository.findByAgencyIdOrderByTripDateDesc(
+                    agencyManager.getAgencyId());
+        } else {
+            throw new AccessDeniedException(
+                    "You are not authorized to access trip stops");
+        }
+
+        List<UUID> tripIds = trips.stream()
+                .map(DeliveryTrip::getTripId)
+                .toList();
+
+        if (tripIds.isEmpty()) {
+            return List.of();
+        }
+
+        List<TripStop> skippedStops = tripStopRepository
+                .findByTripIdInAndStatusOrderByStopSequenceAsc(tripIds, TripStopStatus.SKIPPED);
+
+        return mapToStopDetails(skippedStops);
+    }
+
+    // ===================== agent: status updates =====================
+
+    @Transactional
+    public TripStopResponse updateTripStopStatus(
+            UUID tripId,
+            UUID stopId,
+            UpdateTripStopStatusRequest request,
+            CustomUserDetails userDetails) {
+        UUID userId = userDetails.getUserId();
+        Role role = userDetails.getUser().getRole();
+
+        if (role != Role.AGENT && role != Role.AGENCY_MANAGER) {
+            throw new AccessDeniedException(
+                    "You are not authorized to update trip stops");
+        }
+
+        DeliveryTrip trip = deliveryTripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Trip not found with id: " + tripId));
+
+        if (role == Role.AGENT) {
+            if (!trip.getAgentId().equals(userId)) {
+                throw new AccessDeniedException(
+                        "You are not authorized to update stops for this trip");
+            }
+        } else {
+            AgencyManager agencyManager = agencyManagerRepository.findById(userId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Agency manager not found"));
+
+            if (!trip.getAgencyId().equals(agencyManager.getAgencyId())) {
+                throw new AccessDeniedException(
+                        "You are not authorized to update stops for this trip");
+            }
+        }
+
+        if (trip.getStatus() == DeliveryTripStatus.CANCELLED) {
+            throw new IllegalStateException(
+                    "Cannot update stop status on a cancelled trip");
+        }
+
+        TripStop stop = tripStopRepository.findById(stopId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Trip stop not found with id: " + stopId));
+
+        if (!stop.getTripId().equals(tripId)) {
+            throw new ResourceNotFoundException(
+                    "Trip stop " + stopId + " does not belong to trip " + tripId);
+        }
+
+        TripStopStatus newStatus = request.status();
+        OffsetDateTime now = AppTime.now();
+
+        if (newStatus == TripStopStatus.FAILED) {
+            if (request.failureReason() == null || request.failureReason().isBlank()) {
+                throw new IllegalArgumentException(
+                        "failureReason is required when status is FAILED");
+            }
+            stop.setFailureReason(request.failureReason().trim());
+            if (request.actualArrivalAt() != null) {
+                stop.setActualArrivalAt(request.actualArrivalAt());
+            }
+            if (request.completedAt() != null) {
+                stop.setCompletedAt(request.completedAt());
+            }
+        } else if (newStatus == TripStopStatus.SKIPPED) {
+            String reason = (request.failureReason() != null && !request.failureReason().isBlank())
+                    ? request.failureReason().trim()
+                    : null;
+            stop.setFailureReason(reason);
+            if (request.actualArrivalAt() != null) {
+                stop.setActualArrivalAt(request.actualArrivalAt());
+            }
+            if (request.completedAt() != null) {
+                stop.setCompletedAt(request.completedAt());
+            }
+        } else if (newStatus == TripStopStatus.ARRIVED) {
+            OffsetDateTime arrival = request.actualArrivalAt() != null
+                    ? request.actualArrivalAt()
+                    : (stop.getActualArrivalAt() != null ? stop.getActualArrivalAt() : now);
+            stop.setActualArrivalAt(arrival);
+            stop.setFailureReason(null);
+        } else if (newStatus == TripStopStatus.COMPLETED) {
+            OffsetDateTime arrival = request.actualArrivalAt() != null
+                    ? request.actualArrivalAt()
+                    : (stop.getActualArrivalAt() != null ? stop.getActualArrivalAt() : now);
+            OffsetDateTime completed = request.completedAt() != null
+                    ? request.completedAt()
+                    : now;
+
+            if (completed.isBefore(arrival)) {
+                throw new IllegalArgumentException(
+                        "completedAt cannot be before actualArrivalAt");
+            }
+
+            stop.setActualArrivalAt(arrival);
+            stop.setCompletedAt(completed);
+            stop.setFailureReason(null);
+        } else if (newStatus == TripStopStatus.PENDING) {
+            stop.setActualArrivalAt(null);
+            stop.setCompletedAt(null);
+            stop.setFailureReason(null);
+        }
+
+        stop.setStatus(newStatus);
+        TripStop saved = tripStopRepository.save(stop);
+
+        return TripMapper.toStopResponse(
+                saved, loadItemsByStop(List.of(saved)).getOrDefault(saved.getTripStopId(), List.of()));
+    }
+
+    @Transactional
+    public TripResponse updateTripStatus(
+            UUID tripId,
+            UpdateTripStatusRequest request,
+            CustomUserDetails userDetails) {
+        UUID userId = userDetails.getUserId();
+        Role role = userDetails.getUser().getRole();
+
+        if (role != Role.AGENT && role != Role.AGENCY_MANAGER) {
+            throw new AccessDeniedException(
+                    "You are not authorized to update trips");
+        }
+
+        DeliveryTrip trip = deliveryTripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Trip not found with id: " + tripId));
+
+        if (role == Role.AGENT) {
+            if (!trip.getAgentId().equals(userId)) {
+                throw new AccessDeniedException(
+                        "You are not authorized to update this trip");
+            }
+        } else {
+            AgencyManager agencyManager = agencyManagerRepository.findById(userId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Agency manager not found"));
+
+            if (!trip.getAgencyId().equals(agencyManager.getAgencyId())) {
+                throw new AccessDeniedException(
+                        "You are not authorized to update this trip");
+            }
+        }
+
+        DeliveryTripStatus newStatus = request.status();
+        OffsetDateTime now = AppTime.now();
+
+        if (newStatus == DeliveryTripStatus.IN_PROGRESS) {
+            OffsetDateTime started = request.startedAt() != null
+                    ? request.startedAt()
+                    : (trip.getStartedAt() != null ? trip.getStartedAt() : now);
+            trip.setStartedAt(started);
+            trip.setEndedAt(null);
+        } else if (newStatus == DeliveryTripStatus.COMPLETED) {
+            OffsetDateTime started = request.startedAt() != null
+                    ? request.startedAt()
+                    : (trip.getStartedAt() != null ? trip.getStartedAt() : now);
+            OffsetDateTime ended = request.endedAt() != null
+                    ? request.endedAt()
+                    : now;
+
+            if (ended.isBefore(started)) {
+                throw new IllegalArgumentException(
+                        "endedAt cannot be before startedAt");
+            }
+
+            trip.setStartedAt(started);
+            trip.setEndedAt(ended);
+        } else if (newStatus == DeliveryTripStatus.PLANNED) {
+            trip.setStartedAt(null);
+            trip.setEndedAt(null);
+        } else if (newStatus == DeliveryTripStatus.CANCELLED) {
+            if (request.startedAt() != null) {
+                trip.setStartedAt(request.startedAt());
+            }
+            if (request.endedAt() != null) {
+                if (trip.getStartedAt() != null && request.endedAt().isBefore(trip.getStartedAt())) {
+                    throw new IllegalArgumentException(
+                            "endedAt cannot be before startedAt");
+                }
+                trip.setEndedAt(request.endedAt());
+            }
+        }
+
+        trip.setStatus(newStatus);
+        DeliveryTrip saved = deliveryTripRepository.save(trip);
+
+        return toResponses(List.of(saved)).get(0);
+    }
+
+    // ===================== agent: issues =====================
+
+    @Transactional
+    public DeliveryIssueResponse reportTripIssue(
+            UUID tripId,
+            ReportDeliveryIssueRequest request,
+            CustomUserDetails userDetails) {
+        UUID userId = userDetails.getUserId();
+        Role role = userDetails.getUser().getRole();
+
+        if (role != Role.AGENT) {
+            throw new AccessDeniedException("Only agents can report trip issues");
+        }
+
+        DeliveryTrip trip = deliveryTripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Trip not found with id: " + tripId));
+
+        if (!trip.getAgentId().equals(userId)) {
+            throw new AccessDeniedException(
+                    "You are not authorized to report issues for this trip");
+        }
+
+        UUID tripStopId = request.tripStopId();
+        if (tripStopId != null) {
+            TripStop stop = tripStopRepository.findById(tripStopId)
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Trip stop not found with id: " + tripStopId));
+            if (!stop.getTripId().equals(tripId)) {
+                throw new ResourceNotFoundException(
+                        "Trip stop " + tripStopId + " does not belong to trip " + tripId);
+            }
+        }
+
+        UUID reviewedBy = request.reviewedBy();
+        if (reviewedBy != null) {
+            AgencyManager manager = agencyManagerRepository.findById(reviewedBy)
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Agency manager not found with id: " + reviewedBy));
+            if (!manager.getAgencyId().equals(trip.getAgencyId())) {
+                throw new IllegalArgumentException(
+                        "Agency manager does not belong to this trip's agency");
+            }
+        }
+
+        if ((request.latitude() == null) != (request.longitude() == null)) {
+            throw new IllegalArgumentException(
+                    "Both latitude and longitude must be provided together");
+        }
+
+        DeliveryIssue issue = new DeliveryIssue();
+        issue.setTripId(tripId);
+        issue.setTripStopId(tripStopId);
+        issue.setReportedBy(userId);
+        issue.setIssueType(request.issueType());
+        issue.setDescription(request.description().trim());
+        issue.setStatus(DeliveryIssueStatus.OPEN);
+        issue.setReviewedBy(reviewedBy);
+        issue.setLatitude(request.latitude());
+        issue.setLongitude(request.longitude());
+        issue.setReportedAt(AppTime.now());
+
+        DeliveryIssue saved = deliveryIssueRepository.save(issue);
+        return toIssueResponse(saved);
+    }
+
+    public List<DeliveryIssueResponse> getTripIssues(UUID tripId, CustomUserDetails userDetails) {
+        UUID userId = userDetails.getUserId();
+        Role role = userDetails.getUser().getRole();
+
+        if (role != Role.AGENT && role != Role.AGENCY_MANAGER) {
+            throw new AccessDeniedException("You are not authorized to view trip issues");
+        }
+
+        DeliveryTrip trip = deliveryTripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Trip not found with id: " + tripId));
+
+        if (role == Role.AGENT) {
+            if (!trip.getAgentId().equals(userId)) {
+                throw new AccessDeniedException("You are not authorized to view issues for this trip");
+            }
+        } else {
+            AgencyManager agencyManager = agencyManagerRepository.findById(userId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Agency manager not found"));
+
+            if (!trip.getAgencyId().equals(agencyManager.getAgencyId())) {
+                throw new AccessDeniedException("You are not authorized to view issues for this trip");
+            }
+        }
+
+        return deliveryIssueRepository.findByTripIdOrderByReportedAtDesc(tripId).stream()
+                .map(this::toIssueResponse)
+                .toList();
     }
 
     // ===================== helpers: saving =====================
@@ -281,6 +676,66 @@ public class TripService {
                         item -> stopIdByAllocation.get(item.getAllocationId()),
                         Collectors.mapping(TripMapper::toItemResponse, Collectors.toList())
                 ));
+    }
+
+    /** Stops with their shop details and items. */
+    private List<TripStopDetailResponse> mapToStopDetails(List<TripStop> tripStops) {
+        if (tripStops.isEmpty()) {
+            return List.of();
+        }
+
+        List<UUID> outletIds = tripStops.stream()
+                .map(TripStop::getOutletId)
+                .distinct()
+                .toList();
+
+        Map<UUID, RetailOutlet> outletsById = retailOutletRepository.findAllById(outletIds)
+                .stream()
+                .collect(Collectors.toMap(
+                        RetailOutlet::getOutletId,
+                        Function.identity()));
+
+        Map<UUID, List<TripItemResponse>> itemsByStop = loadItemsByStop(tripStops);
+
+        return tripStops.stream()
+                .map(stop -> {
+                    RetailOutlet outlet = outletsById.get(stop.getOutletId());
+                    return new TripStopDetailResponse(
+                            stop.getTripStopId(),
+                            stop.getTripId(),
+                            stop.getOutletId(),
+                            outlet != null ? outlet.getOutletCode() : null,
+                            outlet != null ? outlet.getOutletName() : null,
+                            outlet != null ? outlet.getOwnerName() : null,
+                            outlet != null ? outlet.getContactNumber() : null,
+                            outlet != null ? outlet.getAddress() : null,
+                            outlet != null ? outlet.getLatitude() : null,
+                            outlet != null ? outlet.getLongitude() : null,
+                            stop.getStopSequence(),
+                            stop.getPlannedArrivalAt(),
+                            stop.getActualArrivalAt(),
+                            stop.getCompletedAt(),
+                            stop.getStatus(),
+                            stop.getFailureReason(),
+                            itemsByStop.getOrDefault(stop.getTripStopId(), List.of()));
+                })
+                .toList();
+    }
+
+    private DeliveryIssueResponse toIssueResponse(DeliveryIssue issue) {
+        return new DeliveryIssueResponse(
+                issue.getIssueId(),
+                issue.getTripId(),
+                issue.getTripStopId(),
+                issue.getReportedBy(),
+                issue.getIssueType(),
+                issue.getDescription(),
+                issue.getStatus(),
+                issue.getReviewedBy(),
+                issue.getLatitude(),
+                issue.getLongitude(),
+                issue.getReportedAt(),
+                issue.getResolvedAt());
     }
 
     // ===================== helpers: request rules =====================

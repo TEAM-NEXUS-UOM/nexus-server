@@ -16,6 +16,7 @@ public class ShipmentTripMapper {
                     trip.getDispatchAllocationId(),
                     trip.getVehicleId(),
                     trip.getDriverId(),
+                    trip.getAgentId(),
                     trip.getScheduledBy(),
                     trip.getStatus(),
                     trip.getExpectedPickupAt(),

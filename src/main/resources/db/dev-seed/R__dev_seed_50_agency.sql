@@ -9,6 +9,7 @@
 --    dispatch_discrepancy
 --    delivery_trip, trip_stop
 --    outlet_allocation, outlet_allocation_item
+--    vehicle_pass
 --
 --  Can use: 10_core, 20_manufacturer, 30_warehouse, 40_agent
 --
@@ -395,3 +396,20 @@ VALUES ('51100000-0000-4000-8000-000000000001', '51000000-0000-4000-8000-0000000
        ('51100000-0000-4000-8000-000000000008', '51000000-0000-4000-8000-000000000006', '20100000-0000-4000-8000-000000000003', 5, 0)
     ON CONFLICT DO NOTHING;
 
+--  (table 12) vehicle_pass -------------------------------------------------
+--  One pass per seeded lorry trip. Both lorries have already been picked up,
+--  so both passes were issued by the warehouse admin and checked at the gate (USED).
+INSERT INTO vehicle_pass (pass_id, pass_number, shipment_trip_id, agent_id, status, valid_on,
+                          issued_by, issued_at, verified_by, verified_at, cancel_reason)
+VALUES ('51200000-0000-4000-8000-000000000001', 'VP-DEV-0001',
+        '50500000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000006',
+        'USED', '2026-12-12',
+        '00000000-0000-0000-0000-000000000003', '2026-12-12 08:40:00+05:30',
+        '00000000-0000-0000-0000-000000000004', '2026-12-12 09:10:00+05:30', NULL),
+
+       ('51200000-0000-4000-8000-000000000002', 'VP-DEV-0002',
+        '50500000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000006',
+        'USED', '2026-12-12',
+        '00000000-0000-0000-0000-000000000003', '2026-12-12 10:40:00+05:30',
+        '00000000-0000-0000-0000-000000000004', '2026-12-12 11:10:00+05:30', NULL)
+    ON CONFLICT DO NOTHING;

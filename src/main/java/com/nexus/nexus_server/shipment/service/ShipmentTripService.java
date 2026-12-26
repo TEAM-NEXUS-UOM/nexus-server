@@ -7,6 +7,9 @@ import com.nexus.nexus_server.agency.enums.VehicleStatus;
 import com.nexus.nexus_server.agency.repository.AgencyManagerRepository;
 import com.nexus.nexus_server.agency.repository.DriverRepository;
 import com.nexus.nexus_server.agency.repository.VehicleRepository;
+import com.nexus.nexus_server.agent.entity.Agent;
+import com.nexus.nexus_server.agent.repository.AgentRepository;
+import com.nexus.nexus_server.common.enums.AccountStatus;
 import com.nexus.nexus_server.common.exception.BadRequestException;
 import com.nexus.nexus_server.common.exception.ConflictException;
 import com.nexus.nexus_server.common.exception.ResourceNotFoundException;
@@ -54,26 +57,32 @@ public class ShipmentTripService {
     private final DispatchAllocationRepository dispatchAllocationRepository;
     private final VehicleRepository vehicleRepository;
     private final DriverRepository driverRepository;
+    private final AgentRepository agentRepository;
     private final AgencyManagerRepository agencyManagerRepository;
     private final DispatchAllocationService dispatchAllocationService;
     private final AgencyStockService agencyStockService;
+    private final VehiclePassService vehiclePassService;
 
     public ShipmentTripService(
             ShipmentTripRepository shipmentTripRepository,
             DispatchAllocationRepository dispatchAllocationRepository,
             VehicleRepository vehicleRepository,
             DriverRepository driverRepository,
+            AgentRepository agentRepository,
             AgencyManagerRepository agencyManagerRepository,
             DispatchAllocationService dispatchAllocationService,
-            AgencyStockService agencyStockService
+            AgencyStockService agencyStockService,
+            VehiclePassService vehiclePassService
     ) {
         this.shipmentTripRepository = shipmentTripRepository;
         this.dispatchAllocationRepository = dispatchAllocationRepository;
         this.vehicleRepository = vehicleRepository;
         this.driverRepository = driverRepository;
+        this.agentRepository = agentRepository;
         this.agencyManagerRepository = agencyManagerRepository;
         this.dispatchAllocationService = dispatchAllocationService;
         this.agencyStockService = agencyStockService;
+        this.vehiclePassService = vehiclePassService;
     }
 
     /**
@@ -87,11 +96,13 @@ public class ShipmentTripService {
         DispatchAllocation allocation = findSendableAllocation(request.dispatchAllocationId(), agencyId);
         Vehicle vehicle = findAvailableVehicle(request.vehicleId(), agencyId);
         Driver driver = findActiveDriver(request.driverId(), agencyId);
+        Agent agent = findActiveAgent(request.agentId(), agencyId);
 
         ShipmentTrip trip = new ShipmentTrip();
         trip.setDispatchAllocationId(allocation.getDispatchAllocationId());
         trip.setVehicleId(vehicle.getVehicleId());
         trip.setDriverId(driver.getDriverId());
+        trip.setAgentId(agent.getUserId());
         trip.setScheduledBy(user.getUserId());
         trip.setExpectedPickupAt(request.expectedPickupAt());
         trip.setStatus(ShipmentTripStatus.SCHEDULED);
@@ -99,7 +110,13 @@ public class ShipmentTripService {
         // Saved automatically when the transaction ends (Hibernate dirty checking)
         vehicle.setOperationalStatus(VehicleStatus.ON_TRIP);
 
-        return ShipmentTripMapper.toResponse(shipmentTripRepository.save(trip));
+        ShipmentTrip savedTrip = shipmentTripRepository.save(trip);
+
+        // The warehouse issues this pass later; same transaction, so trip and pass are saved together
+
+        vehiclePassService.requestPass(savedTrip, allocation);
+
+        return ShipmentTripMapper.toResponse(savedTrip);
     }
 
     /** All lorry trips of the manager's agency, newest first. */
@@ -224,6 +241,17 @@ public class ShipmentTripService {
             throw new ConflictException("Driver is not active");
         }
         return driver;
+    }
+
+    private Agent findActiveAgent(UUID agentId, UUID agencyId) {
+        Agent agent = agentRepository.findById(agentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Agent not found"));
+        requireSameAgency(agent.getAgencyId(), agencyId, "Agent");
+
+        if (agent.getUser().getAccountStatus() != AccountStatus.ACTIVE) {
+            throw new ConflictException("Agent is not active");
+        }
+        return agent;
     }
 
     /** The trip's allocation must belong to the manager's agency. */

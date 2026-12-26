@@ -10,13 +10,13 @@ import java.util.UUID;
 
 public interface VehiclePassRepository extends JpaRepository<VehiclePass, UUID> {
 
-    Optional<VehiclePass> findByShipmentTripId(UUID shipmentTripId);
+Optional<VehiclePass> findByShipmentTripId(UUID shipmentTripId);
 
-    Optional<VehiclePass> findByQrToken(String qrToken);
+Optional<VehiclePass> findByQrToken(String qrToken);
 
-    List<VehiclePass> findAllByOrderByCreatedAtDesc();
+List<VehiclePass> findAllByOrderByCreatedAtDesc();
 
-    boolean existsByShipmentTripId(UUID shipmentTripId);
+boolean existsByShipmentTripId(UUID shipmentTripId);
 
-    List<VehiclePass> findByStatusOrderByValidOnAsc(VehiclePassStatus status);
+List<VehiclePass> findByStatusOrderByValidOnAsc(VehiclePassStatus status);
 }

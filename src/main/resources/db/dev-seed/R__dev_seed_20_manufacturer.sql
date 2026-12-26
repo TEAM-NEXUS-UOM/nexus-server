@@ -115,3 +115,32 @@ VALUES
 ('20700000-0000-4000-8000-000000000011', '20600000-0000-4000-8000-000000000003', '20100000-0000-4000-8000-000000000001', 50, 50),
 ('20700000-0000-4000-8000-000000000012', '20600000-0000-4000-8000-000000000003', '20100000-0000-4000-8000-000000000002', 40, 40)
 ON CONFLICT DO NOTHING;
+
+-- -----------------------------------------------------------------------------
+-- Demo flow: a fourth order for AG-DEV-01, CONFIRMED and not yet sent to a warehouse.
+-- Used for the live chain: manufacturer sends handover -> warehouse receives ->
+-- pickups are planned -> agency reviews -> lorry -> pickup -> arrival.
+-- Needs its own SAP report: one handover per report (uq_warehouse_handover_report).
+-- -----------------------------------------------------------------------------
+INSERT INTO sap_report (
+    report_id, uploaded_by, file_name, file_path, report_date, status
+)
+VALUES
+('20200000-0000-4000-8000-000000000004', '00000000-0000-0000-0000-000000000002', 'SAP_Report_December_2026_05.xlsx', '/dev-seed/sap/SAP_Report_December_2026_05.xlsx', '2026-12-22', 'IN_PROGRESS')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO agency_order (
+    order_id, report_id, agency_id, created_by, status
+)
+VALUES
+('20600000-0000-4000-8000-000000000004', '20200000-0000-4000-8000-000000000004', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000002', 'CONFIRMED')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO agency_order_item (
+    order_item_id, order_id, product_id, requested_qty, allocated_qty
+)
+VALUES
+('20700000-0000-4000-8000-000000000013', '20600000-0000-4000-8000-000000000004', '20100000-0000-4000-8000-000000000001', 60, 60),
+('20700000-0000-4000-8000-000000000014', '20600000-0000-4000-8000-000000000004', '20100000-0000-4000-8000-000000000003', 80, 80),
+('20700000-0000-4000-8000-000000000015', '20600000-0000-4000-8000-000000000004', '20100000-0000-4000-8000-000000000004', 30, 30)
+ON CONFLICT DO NOTHING;

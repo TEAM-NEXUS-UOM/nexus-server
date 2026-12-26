@@ -34,6 +34,7 @@ public final class HandoverMapper {
         AgencyOrder order = orderItem.getAgencyOrder();
         return new HandoverItemResponse(
                 item.getHandoverItemId(),
+                orderItem.getOrderItemId(),
                 order.getOrderId(),
                 order.getAgency().getAgencyId(),
                 order.getAgency().getAgencyName(),
