@@ -18,6 +18,8 @@ import com.nexus.nexus_server.common.exception.BadRequestException;
 import com.nexus.nexus_server.common.exception.ConflictException;
 import com.nexus.nexus_server.common.exception.ResourceNotFoundException;
 import com.nexus.nexus_server.common.util.AppTime;
+import com.nexus.nexus_server.product.entity.Product;
+import com.nexus.nexus_server.product.repository.ProductRepository;
 import com.nexus.nexus_server.security.CustomUserDetails;
 import com.nexus.nexus_server.trip.dto.CreateTripRequest;
 import com.nexus.nexus_server.trip.dto.CreateTripStopRequest;
@@ -57,6 +59,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -90,6 +93,7 @@ public class TripService {
     private final OperationalAreaRepository operationalAreaRepository;
     private final AgencyInventoryRepository agencyInventoryRepository;
     private final DeliveryIssueRepository deliveryIssueRepository;
+    private final ProductRepository productRepository;
 
     public TripService(
             DeliveryTripRepository deliveryTripRepository,
@@ -103,7 +107,8 @@ public class TripService {
             RetailOutletRepository retailOutletRepository,
             OperationalAreaRepository operationalAreaRepository,
             AgencyInventoryRepository agencyInventoryRepository,
-            DeliveryIssueRepository deliveryIssueRepository
+            DeliveryIssueRepository deliveryIssueRepository,
+            ProductRepository productRepository
     ) {
         this.deliveryTripRepository = deliveryTripRepository;
         this.tripStopRepository = tripStopRepository;
@@ -117,6 +122,7 @@ public class TripService {
         this.operationalAreaRepository = operationalAreaRepository;
         this.agencyInventoryRepository = agencyInventoryRepository;
         this.deliveryIssueRepository = deliveryIssueRepository;
+        this.productRepository = productRepository;
     }
 
     // ===================== read =====================
@@ -244,8 +250,14 @@ public class TripService {
                 .sorted(Comparator.comparing(CreateTripStopRequest::stopSequence))
                 .toList();
 
+        Set<UUID> productIds = orderedStops.stream()
+                .flatMap(stop -> stop.items().stream())
+                .map(TripItemRequest::productId)
+                .collect(Collectors.toSet());
+        Map<UUID, String> productNamesById = loadProductNames(productIds);
+
         List<TripStopResponse> stopResponses = orderedStops.stream()
-                .map(stopRequest -> saveStop(trip.getTripId(), stopRequest, user.getUserId()))
+                .map(stopRequest -> saveStop(trip.getTripId(), stopRequest, user.getUserId(), productNamesById))
                 .toList();
 
         return TripMapper.toResponse(trip, stopResponses);
@@ -602,7 +614,11 @@ public class TripService {
 
     // ===================== helpers: saving =====================
 
-    private TripStopResponse saveStop(UUID tripId, CreateTripStopRequest stopRequest, UUID managerId) {
+    private TripStopResponse saveStop(
+            UUID tripId,
+            CreateTripStopRequest stopRequest,
+            UUID managerId,
+            Map<UUID, String> productNamesById) {
         TripStop stop = new TripStop();
         stop.setTripId(tripId);
         stop.setOutletId(stopRequest.outletId());
@@ -625,7 +641,8 @@ public class TripService {
                     item.setProductId(itemRequest.productId());
                     item.setAllocatedQty(itemRequest.quantity());
                     item.setDeliveredQty(0);
-                    return TripMapper.toItemResponse(outletAllocationItemRepository.save(item));
+                    OutletAllocationItem saved = outletAllocationItemRepository.save(item);
+                    return TripMapper.toItemResponse(saved, productNamesById.get(saved.getProductId()));
                 })
                 .toList();
 
@@ -671,11 +688,32 @@ public class TripService {
         Map<UUID, UUID> stopIdByAllocation = allocations.stream()
                 .collect(Collectors.toMap(OutletAllocation::getAllocationId, OutletAllocation::getTripStopId));
 
-        return outletAllocationItemRepository.findByAllocationIdIn(stopIdByAllocation.keySet()).stream()
+        List<OutletAllocationItem> items = outletAllocationItemRepository.findByAllocationIdIn(stopIdByAllocation.keySet());
+        if (items.isEmpty()) {
+            return Map.of();
+        }
+
+        Set<UUID> productIds = items.stream()
+                .map(OutletAllocationItem::getProductId)
+                .collect(Collectors.toSet());
+        Map<UUID, String> productNamesById = loadProductNames(productIds);
+
+        return items.stream()
                 .collect(Collectors.groupingBy(
                         item -> stopIdByAllocation.get(item.getAllocationId()),
-                        Collectors.mapping(TripMapper::toItemResponse, Collectors.toList())
+                        Collectors.mapping(
+                                item -> TripMapper.toItemResponse(item, productNamesById.get(item.getProductId())),
+                                Collectors.toList()
+                        )
                 ));
+    }
+
+    private Map<UUID, String> loadProductNames(Collection<UUID> productIds) {
+        if (productIds.isEmpty()) {
+            return Map.of();
+        }
+        return productRepository.findAllById(productIds).stream()
+                .collect(Collectors.toMap(Product::getProductId, Product::getProductName));
     }
 
     /** Stops with their shop details and items. */
