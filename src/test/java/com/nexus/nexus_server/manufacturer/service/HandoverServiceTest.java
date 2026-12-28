@@ -201,6 +201,8 @@ class HandoverServiceTest {
         item.setAgencyOrder(order);
         item.setProduct(product);
         item.setRequestedQty(quantity);
+        item.setManufacturerAllocationStatus("ALLOCATED");
+        item.setManufacturerAllocatedQty(quantity);
         return item;
     }
 

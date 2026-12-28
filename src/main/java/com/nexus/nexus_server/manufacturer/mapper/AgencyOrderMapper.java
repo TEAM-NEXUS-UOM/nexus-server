@@ -3,7 +3,7 @@ package com.nexus.nexus_server.manufacturer.mapper;
 
 import com.nexus.nexus_server.manufacturer.dto.response.AgencyOrderItemResponse;
 import com.nexus.nexus_server.manufacturer.dto.response.AgencyOrderResponse;
-import com.nexus.nexus_server.manufacturer.dto.WarehouseSummaryResponse;
+import com.nexus.nexus_server.manufacturer.dto.response.WarehouseSummaryResponse;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrder;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrderItem;
 import com.nexus.nexus_server.warehouse.entity.Warehouse;
@@ -43,14 +43,24 @@ public final class AgencyOrderMapper {
     public static AgencyOrderItemResponse toItemResponse(
             AgencyOrderItem item
     ) {
+        int manufacturerAllocatedQty = item.getManufacturerAllocatedQty() == null
+                ? 0
+                : item.getManufacturerAllocatedQty();
+
+        String manufacturerAllocationStatus =
+                item.getManufacturerAllocationStatus() == null
+                        ? "PENDING"
+                        : item.getManufacturerAllocationStatus();
+
         return new AgencyOrderItemResponse(
                 item.getOrderItemId(),
                 item.getProduct().getProductId(),
                 item.getProduct().getProductName(),
-                item.getRequestedQty()
+                item.getRequestedQty(),
+                manufacturerAllocatedQty,
+                manufacturerAllocationStatus
         );
     }
-
     public static WarehouseSummaryResponse toResponse(
             Warehouse warehouse
     ) {

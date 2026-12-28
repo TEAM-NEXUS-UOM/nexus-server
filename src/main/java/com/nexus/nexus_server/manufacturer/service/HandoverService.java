@@ -1,3 +1,4 @@
+
 package com.nexus.nexus_server.manufacturer.service;
 
 import com.nexus.nexus_server.common.exception.BadRequestException;
@@ -31,12 +32,12 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** The manufacturer hands confirmed agency orders over to a warehouse. */
 @Service
 public class HandoverService {
 
     private static final String REFERENCE_PREFIX = "HO-";
-    private static final DateTimeFormatter REFERENCE_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
+    private static final DateTimeFormatter REFERENCE_DATE =
+            DateTimeFormatter.ofPattern("yyyyMMdd");
     private static final int REFERENCE_SUFFIX_LENGTH = 6;
 
     private final WarehouseHandoverRepository warehouseHandoverRepository;
@@ -62,23 +63,55 @@ public class HandoverService {
         this.warehouseRepository = warehouseRepository;
     }
 
-    /**
-     * Sends confirmed orders to a warehouse. All orders must come from the same SAP report,
-     * because the database allows one handover per report. Orders become HANDED_OVER.
-     */
+    // Send only manufacturer-approved product lines to the warehouse.
     @Transactional
-    public HandoverResponse createHandover(CreateHandoverRequest request, CustomUserDetails user) {
+    public HandoverResponse createHandover(
+            CreateHandoverRequest request,
+            CustomUserDetails user
+    ) {
         if (!manufacturingAdminRepository.existsById(user.getUserId())) {
-            throw new AccessDeniedException("Only a manufacturing admin can send handovers");
+            throw new AccessDeniedException(
+                    "Only a manufacturing admin can send handovers"
+            );
         }
+
         if (!warehouseRepository.existsById(request.warehouseId())) {
             throw new ResourceNotFoundException("Warehouse not found");
         }
 
         List<AgencyOrder> orders = loadOrders(request.orderIds());
+
         SapReport report = requireSameReport(orders);
-        if (warehouseHandoverRepository.existsBySapReport_ReportId(report.getReportId())) {
-            throw new ConflictException("The orders of this SAP report were already handed over");
+
+        if (warehouseHandoverRepository.existsBySapReport_ReportId(
+                report.getReportId()
+        )) {
+            throw new ConflictException(
+                    "The orders of this SAP report were already handed over"
+            );
+        }
+
+        List<UUID> orderIds = orders.stream()
+                .map(AgencyOrder::getOrderId)
+                .toList();
+
+        // Include only lines approved by the manufacturer.
+        List<AgencyOrderItem> allocatedItems = agencyOrderItemRepository
+                .findByAgencyOrder_OrderIdIn(orderIds)
+                .stream()
+                .filter(orderItem ->
+                        "ALLOCATED".equals(
+                                orderItem.getManufacturerAllocationStatus()
+                        )
+                                && orderItem.getManufacturerAllocatedQty() != null
+                                && orderItem.getManufacturerAllocatedQty() > 0
+                )
+                .toList();
+
+        if (allocatedItems.isEmpty()) {
+            throw new ConflictException(
+                    "No allocated product lines are available for handover"
+            );
         }
 
         WarehouseHandover handover = new WarehouseHandover();
@@ -88,82 +121,141 @@ public class HandoverService {
         handover.setHandedOverBy(user.getUserId());
         handover.setStatus(HandoverStatus.SENT.name());
         handover.setSentAt(AppTime.now());
+
         warehouseHandoverRepository.save(handover);
 
-        // One handover line per order line, with the full requested quantity
-        List<UUID> orderIds = orders.stream().map(AgencyOrder::getOrderId).toList();
-        List<WarehouseHandoverItem> items = agencyOrderItemRepository.findByAgencyOrder_OrderIdIn(orderIds).stream()
+        // Create handover records using manufacturer-approved quantities.
+        List<WarehouseHandoverItem> items = allocatedItems.stream()
                 .map(orderItem -> newHandoverItem(handover, orderItem))
                 .toList();
+
         warehouseHandoverItemRepository.saveAll(items);
 
-        orders.forEach(order -> order.setStatus(AgencyOrderStatus.HANDED_OVER.name()));
+        // Mark the selected agency orders as handed over.
+        orders.forEach(order ->
+                order.setStatus(AgencyOrderStatus.HANDED_OVER.name())
+        );
 
         return HandoverMapper.toResponse(handover, items);
     }
 
-    /**
-     * The warehouse receives a SENT handover: it becomes RECEIVED, with who received it and when.
-     * Called by the warehouse module (HandoverReceiptService), which then plans the pickups.
-     */
+    // Receive a SENT handover at the selected warehouse.
     @Transactional
-    public HandoverResponse markReceived(UUID handoverId, UUID warehouseId, UUID receivedBy) {
-        WarehouseHandover handover = warehouseHandoverRepository.findById(handoverId)
-                .orElseThrow(() -> new ResourceNotFoundException("Handover not found"));
+    public HandoverResponse markReceived(
+            UUID handoverId,
+            UUID warehouseId,
+            UUID receivedBy
+    ) {
+        WarehouseHandover handover = warehouseHandoverRepository
+                .findById(handoverId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Handover not found")
+                );
+
         if (!warehouseId.equals(handover.getWarehouseId())) {
-            throw new AccessDeniedException("This handover was sent to another warehouse");
+            throw new AccessDeniedException(
+                    "This handover was sent to another warehouse"
+            );
         }
+
         if (!HandoverStatus.SENT.name().equals(handover.getStatus())) {
-            throw new ConflictException("Handover is " + handover.getStatus() + "; only SENT handovers can be received");
+            throw new ConflictException(
+                    "Handover is " + handover.getStatus()
+                            + "; only SENT handovers can be received"
+            );
         }
 
         handover.setStatus(HandoverStatus.RECEIVED.name());
         handover.setReceivedBy(receivedBy);
         handover.setReceivedAt(AppTime.now());
 
-        List<WarehouseHandoverItem> items = warehouseHandoverItemRepository
-                .findByWarehouseHandover_HandoverIdIn(List.of(handoverId));
+        List<WarehouseHandoverItem> items =
+                warehouseHandoverItemRepository
+                        .findByWarehouseHandover_HandoverIdIn(
+                                List.of(handoverId)
+                        );
+
         return HandoverMapper.toResponse(handover, items);
     }
 
-    /** Loads the orders (no repeats); each must exist and be CONFIRMED. */
+    // Load unique orders and verify that each order is CONFIRMED.
     private List<AgencyOrder> loadOrders(List<UUID> requestedIds) {
         Set<UUID> orderIds = new LinkedHashSet<>(requestedIds);
-        List<AgencyOrder> orders = agencyOrderRepository.findAllById(orderIds);
-        if (orders.size() != orderIds.size()) {
-            throw new ResourceNotFoundException("One or more orders were not found");
+
+        if (orderIds.isEmpty()) {
+            throw new BadRequestException(
+                    "At least one agency order is required"
+            );
         }
+
+        List<AgencyOrder> orders =
+                agencyOrderRepository.findAllById(orderIds);
+
+        if (orders.size() != orderIds.size()) {
+            throw new ResourceNotFoundException(
+                    "One or more orders were not found"
+            );
+        }
+
         for (AgencyOrder order : orders) {
-            if (!AgencyOrderStatus.CONFIRMED.name().equals(order.getStatus())) {
-                throw new ConflictException("Order " + order.getOrderId() + " is " + order.getStatus()
-                        + "; only CONFIRMED orders can be handed over");
+            if (!AgencyOrderStatus.CONFIRMED.name().equals(
+                    order.getStatus()
+            )) {
+                throw new ConflictException(
+                        "Order " + order.getOrderId()
+                                + " is " + order.getStatus()
+                                + "; only CONFIRMED orders can be handed over"
+                );
             }
         }
+
         return orders;
     }
 
+    // All orders in one handover must belong to the same SAP report.
     private SapReport requireSameReport(List<AgencyOrder> orders) {
         SapReport report = orders.get(0).getSapReport();
+
         boolean sameReport = orders.stream()
-                .allMatch(order -> order.getSapReport().getReportId().equals(report.getReportId()));
+                .allMatch(order ->
+                        order.getSapReport().getReportId()
+                                .equals(report.getReportId())
+                );
+
         if (!sameReport) {
-            throw new BadRequestException("All orders in one handover must come from the same SAP report");
+            throw new BadRequestException(
+                    "All orders in one handover must come from the same SAP report"
+            );
         }
+
         return report;
     }
 
-    private WarehouseHandoverItem newHandoverItem(WarehouseHandover handover, AgencyOrderItem orderItem) {
+    // Create one handover item using the manufacturer-approved quantity.
+    private WarehouseHandoverItem newHandoverItem(
+            WarehouseHandover handover,
+            AgencyOrderItem orderItem
+    ) {
         WarehouseHandoverItem item = new WarehouseHandoverItem();
+
         item.setWarehouseHandover(handover);
         item.setAgencyOrderItem(orderItem);
-        item.setQuantity(orderItem.getRequestedQty());
+        item.setQuantity(orderItem.getManufacturerAllocatedQty());
+
         return item;
     }
 
-    /** Readable, unique reference such as HO-20261221-4F9A2C. */
+    // Generate a readable reference such as HO-20261228-4F9A2C.
     private String newReference() {
-        String suffix = UUID.randomUUID().toString().replace("-", "")
-                .substring(0, REFERENCE_SUFFIX_LENGTH).toUpperCase();
-        return REFERENCE_PREFIX + AppTime.today().format(REFERENCE_DATE) + "-" + suffix;
+        String suffix = UUID.randomUUID()
+                .toString()
+                .replace("-", "")
+                .substring(0, REFERENCE_SUFFIX_LENGTH)
+                .toUpperCase();
+
+        return REFERENCE_PREFIX
+                + AppTime.today().format(REFERENCE_DATE)
+                + "-"
+                + suffix;
     }
 }
