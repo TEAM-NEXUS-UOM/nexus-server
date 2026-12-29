@@ -5,6 +5,7 @@ import com.nexus.nexus_server.common.exception.ConflictException;
 import com.nexus.nexus_server.common.exception.ResourceNotFoundException;
 import com.nexus.nexus_server.manufacturer.dto.response.AgencyOrderItemAllocationResponse;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrderItem;
+import com.nexus.nexus_server.manufacturer.enums.AgencyOrderStatus;
 import com.nexus.nexus_server.manufacturer.repository.AgencyOrderItemRepository;
 import com.nexus.nexus_server.manufacturer.repository.ManufacturingAdminRepository;
 
@@ -53,6 +54,15 @@ public class AgencyOrderAllocationService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Agency order item not found: " + itemId
                 ));
+
+        String orderStatus = item.getAgencyOrder().getStatus();
+
+        if (!AgencyOrderStatus.DRAFT.name().equals(orderStatus)
+                && !AgencyOrderStatus.CONFIRMED.name().equals(orderStatus)) {
+            throw new ConflictException(
+                    "Order is " + orderStatus + "; its items cannot be rejected"
+            );
+        }
 
         String currentStatus = item.getManufacturerAllocationStatus();
 

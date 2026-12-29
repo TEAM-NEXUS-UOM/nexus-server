@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -181,6 +182,14 @@ public class ReportAllocationService {
             );
         }
 
+        // Allocating zero would mark items ALLOCATED and block any later allocation.
+        if (proposedByItem.values().stream().allMatch(qty -> qty == 0)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "No stock is available for this report. Add stock first."
+            );
+        }
+
         // Save all pending item allocations and stock reservations.
         for (AgencyOrderItem item : items) {
 
@@ -250,7 +259,10 @@ public class ReportAllocationService {
         }
 
         agencyOrderItemRepository.saveAll(items);
-        inventoryRepository.saveAll(inventories.values());
+        // Products without an inventory record are held as null values.
+        inventoryRepository.saveAll(
+                inventories.values().stream().filter(Objects::nonNull).toList()
+        );
 
         // Return the persisted allocation result.
         return calculatePreview(

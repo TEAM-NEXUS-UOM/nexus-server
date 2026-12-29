@@ -9,6 +9,8 @@ import com.nexus.nexus_server.manufacturer.dto.request.CreateHandoverRequest;
 import com.nexus.nexus_server.manufacturer.dto.response.HandoverResponse;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrder;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrderItem;
+import com.nexus.nexus_server.manufacturer.entity.ManufacturerInventory;
+import com.nexus.nexus_server.manufacturer.entity.ManufacturerStockMovement;
 import com.nexus.nexus_server.manufacturer.entity.SapReport;
 import com.nexus.nexus_server.manufacturer.entity.WarehouseHandover;
 import com.nexus.nexus_server.manufacturer.entity.WarehouseHandoverItem;
@@ -17,6 +19,8 @@ import com.nexus.nexus_server.manufacturer.enums.HandoverStatus;
 import com.nexus.nexus_server.manufacturer.mapper.HandoverMapper;
 import com.nexus.nexus_server.manufacturer.repository.AgencyOrderItemRepository;
 import com.nexus.nexus_server.manufacturer.repository.AgencyOrderRepository;
+import com.nexus.nexus_server.manufacturer.repository.ManufacturerInventoryRepository;
+import com.nexus.nexus_server.manufacturer.repository.ManufacturerStockMovementRepository;
 import com.nexus.nexus_server.manufacturer.repository.ManufacturingAdminRepository;
 import com.nexus.nexus_server.manufacturer.repository.WarehouseHandoverItemRepository;
 import com.nexus.nexus_server.manufacturer.repository.WarehouseHandoverRepository;
@@ -27,9 +31,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 
 @Service
@@ -39,6 +47,8 @@ public class HandoverService {
     private static final DateTimeFormatter REFERENCE_DATE =
             DateTimeFormatter.ofPattern("yyyyMMdd");
     private static final int REFERENCE_SUFFIX_LENGTH = 6;
+    private static final String MOVEMENT_STOCK_OUT = "STOCK_OUT";
+    private static final String REFERENCE_HANDOVER = "HANDOVER";
 
     private final WarehouseHandoverRepository warehouseHandoverRepository;
     private final WarehouseHandoverItemRepository warehouseHandoverItemRepository;
@@ -46,6 +56,8 @@ public class HandoverService {
     private final AgencyOrderItemRepository agencyOrderItemRepository;
     private final ManufacturingAdminRepository manufacturingAdminRepository;
     private final WarehouseRepository warehouseRepository;
+    private final ManufacturerInventoryRepository inventoryRepository;
+    private final ManufacturerStockMovementRepository movementRepository;
 
     public HandoverService(
             WarehouseHandoverRepository warehouseHandoverRepository,
@@ -53,7 +65,9 @@ public class HandoverService {
             AgencyOrderRepository agencyOrderRepository,
             AgencyOrderItemRepository agencyOrderItemRepository,
             ManufacturingAdminRepository manufacturingAdminRepository,
-            WarehouseRepository warehouseRepository
+            WarehouseRepository warehouseRepository,
+            ManufacturerInventoryRepository inventoryRepository,
+            ManufacturerStockMovementRepository movementRepository
     ) {
         this.warehouseHandoverRepository = warehouseHandoverRepository;
         this.warehouseHandoverItemRepository = warehouseHandoverItemRepository;
@@ -61,6 +75,8 @@ public class HandoverService {
         this.agencyOrderItemRepository = agencyOrderItemRepository;
         this.manufacturingAdminRepository = manufacturingAdminRepository;
         this.warehouseRepository = warehouseRepository;
+        this.inventoryRepository = inventoryRepository;
+        this.movementRepository = movementRepository;
     }
 
     // Send only manufacturer-approved product lines to the warehouse.
@@ -114,6 +130,19 @@ public class HandoverService {
             );
         }
 
+        // One total per product, in the same lock order as report allocation.
+        Map<UUID, Integer> quantityByProduct =
+                new TreeMap<>(Comparator.comparing(UUID::toString));
+        allocatedItems.forEach(orderItem -> quantityByProduct.merge(
+                orderItem.getProduct().getProductId(),
+                orderItem.getManufacturerAllocatedQty(),
+                Integer::sum
+        ));
+
+        // Lock and check every product before changing any stock.
+        Map<UUID, ManufacturerInventory> inventories =
+                lockSufficientStock(quantityByProduct);
+
         WarehouseHandover handover = new WarehouseHandover();
         handover.setHandoverReference(newReference());
         handover.setSapReport(report);
@@ -130,6 +159,8 @@ public class HandoverService {
                 .toList();
 
         warehouseHandoverItemRepository.saveAll(items);
+
+        deductStock(handover, quantityByProduct, inventories, user.getUserId());
 
         // Mark the selected agency orders as handed over.
         orders.forEach(order ->
@@ -229,6 +260,67 @@ public class HandoverService {
         }
 
         return report;
+    }
+
+    // Lock each product's inventory and confirm it covers the handover.
+    private Map<UUID, ManufacturerInventory> lockSufficientStock(
+            Map<UUID, Integer> quantityByProduct
+    ) {
+        Map<UUID, ManufacturerInventory> inventories = new LinkedHashMap<>();
+
+        quantityByProduct.forEach((productId, quantity) -> {
+            ManufacturerInventory inventory = inventoryRepository
+                    .findByProductIdForUpdate(productId)
+                    .orElseThrow(() -> new ConflictException(
+                            "Manufacturer inventory was not found for product "
+                                    + productId
+                    ));
+
+            if (inventory.getQuantityOnHand() < quantity) {
+                throw new ConflictException(
+                        "Insufficient stock on hand for product " + productId
+                );
+            }
+
+            if (inventory.getQuantityReserved() < quantity) {
+                throw new ConflictException(
+                        "Insufficient reserved stock for product " + productId
+                );
+            }
+
+            inventories.put(productId, inventory);
+        });
+
+        return inventories;
+    }
+
+    // Remove the handed-over goods from stock and record the movement.
+    private void deductStock(
+            WarehouseHandover handover,
+            Map<UUID, Integer> quantityByProduct,
+            Map<UUID, ManufacturerInventory> inventories,
+            UUID performedBy
+    ) {
+        quantityByProduct.forEach((productId, quantity) -> {
+            ManufacturerInventory inventory = inventories.get(productId);
+            inventory.setQuantityOnHand(inventory.getQuantityOnHand() - quantity);
+            inventory.setQuantityReserved(inventory.getQuantityReserved() - quantity);
+
+            ManufacturerStockMovement movement = new ManufacturerStockMovement();
+            movement.setInventory(inventory);
+            movement.setPerformedBy(performedBy);
+            movement.setMovementType(MOVEMENT_STOCK_OUT);
+            movement.setQuantity(quantity);
+            movement.setReferenceType(REFERENCE_HANDOVER);
+            movement.setReferenceId(handover.getHandoverId());
+            movement.setNote(
+                    "Handed over to warehouse, reference "
+                            + handover.getHandoverReference()
+            );
+            movementRepository.save(movement);
+        });
+
+        inventoryRepository.saveAll(inventories.values());
     }
 
     // Create one handover item using the manufacturer-approved quantity.
