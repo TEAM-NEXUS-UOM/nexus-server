@@ -1,6 +1,7 @@
 package com.nexus.nexus_server.trip.controller;
 
 import com.nexus.nexus_server.security.CustomUserDetails;
+import com.nexus.nexus_server.trip.dto.CompletedTripSummaryResponse;
 import com.nexus.nexus_server.trip.dto.CreateTripRequest;
 import com.nexus.nexus_server.trip.dto.DeliveryIssueResponse;
 import com.nexus.nexus_server.trip.dto.ReportDeliveryIssueRequest;
@@ -48,6 +49,15 @@ public class TripController {
     @Operation(operationId = "getTodayTrips", summary = "Today's trips for the agent or the agency manager")
     public List<TripResponse> getTodayTrips(@AuthenticationPrincipal CustomUserDetails userDetails) {
         return tripService.getTodayTrips(userDetails);
+    }
+
+    @GetMapping("/completed")
+    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','AGENT')")
+    @Operation(operationId = "getCompletedTrips", summary = "Completed trips (tripId and tripDate) for the agent or the agency manager")
+    public List<CompletedTripSummaryResponse> getCompletedTrips(
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        return tripService.getCompletedTrips(userDetails);
     }
 
     @GetMapping

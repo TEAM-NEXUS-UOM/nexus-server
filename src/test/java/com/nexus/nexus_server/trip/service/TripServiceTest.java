@@ -20,11 +20,13 @@ import com.nexus.nexus_server.common.util.AppTime;
 import com.nexus.nexus_server.product.entity.Product;
 import com.nexus.nexus_server.product.repository.ProductRepository;
 import com.nexus.nexus_server.security.CustomUserDetails;
+import com.nexus.nexus_server.trip.dto.CompletedTripSummaryResponse;
 import com.nexus.nexus_server.trip.dto.CreateTripRequest;
 import com.nexus.nexus_server.trip.dto.CreateTripStopRequest;
 import com.nexus.nexus_server.trip.dto.TripItemRequest;
 import com.nexus.nexus_server.trip.dto.TripDetailResponse;
 import com.nexus.nexus_server.trip.dto.TripResponse;
+import com.nexus.nexus_server.trip.entity.DeliveryTrip;
 import com.nexus.nexus_server.trip.entity.OutletAllocation;
 import com.nexus.nexus_server.trip.entity.OutletAllocationItem;
 import com.nexus.nexus_server.trip.entity.TripStop;
@@ -253,6 +255,56 @@ class TripServiceTest {
         user.setUserId(AGENT_ID);
         user.setRole(Role.AGENT);
         return new CustomUserDetails(user);
+    }
+
+    @Test
+    void getCompletedTrips_agent_returnsOwnCompletedTripIdAndDate() {
+        UUID tripId = UUID.randomUUID();
+        var tripDate = AppTime.today().minusDays(1);
+        DeliveryTrip trip = new DeliveryTrip();
+        trip.setTripId(tripId);
+        trip.setTripDate(tripDate);
+        trip.setStatus(DeliveryTripStatus.COMPLETED);
+
+        when(deliveryTripRepository.findByAgentIdAndStatusOrderByTripDateDesc(AGENT_ID, DeliveryTripStatus.COMPLETED))
+                .thenReturn(List.of(trip));
+
+        List<CompletedTripSummaryResponse> result = service.getCompletedTrips(agentUser());
+
+        assertEquals(1, result.size());
+        assertEquals(tripId, result.get(0).tripId());
+        assertEquals(tripDate, result.get(0).tripDate());
+    }
+
+    @Test
+    void getCompletedTrips_manager_returnsAgencyCompletedTripIdAndDate() {
+        givenManager();
+        UUID tripId = UUID.randomUUID();
+        var tripDate = AppTime.today().minusDays(2);
+        DeliveryTrip trip = new DeliveryTrip();
+        trip.setTripId(tripId);
+        trip.setTripDate(tripDate);
+        trip.setStatus(DeliveryTripStatus.COMPLETED);
+
+        when(deliveryTripRepository.findByAgencyIdAndStatusOrderByTripDateDesc(MY_AGENCY, DeliveryTripStatus.COMPLETED))
+                .thenReturn(List.of(trip));
+
+        List<CompletedTripSummaryResponse> result = service.getCompletedTrips(managerUser());
+
+        assertEquals(1, result.size());
+        assertEquals(tripId, result.get(0).tripId());
+        assertEquals(tripDate, result.get(0).tripDate());
+    }
+
+    @Test
+    void getCompletedTrips_unauthorizedRole_throwsAccessDenied() {
+        AppUser user = new AppUser();
+        user.setUserId(UUID.randomUUID());
+        user.setRole(Role.MANUFACTURING_ADMIN);
+
+        assertThrows(AccessDeniedException.class,
+                () -> service.getCompletedTrips(new CustomUserDetails(user)));
+        verifyNoInteractions(deliveryTripRepository);
     }
 
     // ---------- test data helpers ----------
