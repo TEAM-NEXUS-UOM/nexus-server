@@ -52,6 +52,7 @@ public final class LookupMapper {
                 product.getProductCode(),
                 product.getProductName(),
                 product.getUnitOfMeasure(),
+                product.getUnitWeightKg(),
                 onHand,
                 reserved,
                 Math.max(onHand - reserved, 0),
