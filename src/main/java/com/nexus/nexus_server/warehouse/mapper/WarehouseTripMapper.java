@@ -28,6 +28,8 @@ public final class WarehouseTripMapper {
         return new WarehouseShipmentTripResponse(
                 trip.getShipmentTripId(),
                 trip.getStatus(),
+                trip.getCreatedAt(),
+                trip.getUpdatedAt(),
                 // The trip may carry no time of its own; the warehouse planned the slot on the allocation
                 trip.getExpectedPickupAt() != null ? trip.getExpectedPickupAt() : allocation.getPickupScheduledAt(),
                 allocation.getDispatchAllocationId(),
@@ -39,7 +41,19 @@ public final class WarehouseTripMapper {
                 vehicle.getVehicleType(),
                 driver.getFullName(),
                 driver.getLicenceNumber(),
+                driver.getContactNumber(),
                 agentName,
+                allocation.getVehicleArrived(),
+                allocation.getParkingArea(),
+                allocation.getPreparationChecks() == null || allocation.getPreparationChecks().isBlank()
+                        ? List.of() : java.util.Arrays.asList(allocation.getPreparationChecks().split("\\n")),
+                allocation.getSupervisorPickupChecks() == null || allocation.getSupervisorPickupChecks().isBlank()
+                        ? List.of() : java.util.Arrays.asList(allocation.getSupervisorPickupChecks().split("\\n")),
+                allocation.getSupervisorReviewedAt(),
+                allocation.getVehicleVerifiedAt(),
+                allocation.getSupervisorReviewChecks() == null || allocation.getSupervisorReviewChecks().isBlank()
+                        ? List.of() : java.util.Arrays.asList(allocation.getSupervisorReviewChecks().split("\\n")),
+                allocation.getNotes(),
                 items
         );
     }

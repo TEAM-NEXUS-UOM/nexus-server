@@ -12,6 +12,8 @@ import java.util.UUID;
 public record WarehouseShipmentTripResponse(
         UUID shipmentTripId,
         ShipmentTripStatus status,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt,
         OffsetDateTime expectedPickupAt,
         UUID dispatchAllocationId,
         DispatchAllocationStatus allocationStatus,
@@ -22,8 +24,17 @@ public record WarehouseShipmentTripResponse(
         VehicleType vehicleType,
         String driverName,
         String driverLicenceNumber,
+        String driverContactNumber,
         // Null for lorry trips made before agents were added
         String agentName,
+        Boolean vehicleArrived,
+        String parkingArea,
+        List<String> preparationChecks,
+        List<String> supervisorPickupChecks,
+        java.time.OffsetDateTime supervisorReviewedAt,
+        java.time.OffsetDateTime vehicleVerifiedAt,
+        List<String> supervisorReviewChecks,
+        String notes,
         List<WarehouseShipmentTripItemResponse> items
 ) {
 }

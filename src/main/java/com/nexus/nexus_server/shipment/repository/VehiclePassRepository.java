@@ -19,4 +19,6 @@ List<VehiclePass> findAllByOrderByCreatedAtDesc();
 boolean existsByShipmentTripId(UUID shipmentTripId);
 
 List<VehiclePass> findByStatusOrderByValidOnAsc(VehiclePassStatus status);
+
+List<VehiclePass> findByShipmentTripIdIn(List<UUID> shipmentTripIds);
 }

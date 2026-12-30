@@ -86,8 +86,7 @@ public VehiclePass requestPass(
 
     VehiclePass pass = new VehiclePass();
 
-    pass.
-    setShipmentTripId(trip.getShipmentTripId());
+    pass.setShipmentTripId(trip.getShipmentTripId());
     pass.setAgentId(trip.getAgentId());
     pass.setStatus(VehiclePassStatus.REQUESTED);
     pass.setPassNumber(newPassNumber());
@@ -150,6 +149,58 @@ public VehiclePassResponse issue(UUID passId, CustomUserDetails user) {
     return toResponse(vehiclePassRepository.save(pass), true);
 }
 
+/**
+ * Marks the issued pass as USED when a warehouse supervisor checks it.
+ * Rechecking an already-used pass is safe and idempotent.
+ */
+@Transactional
+public VehiclePass verifyPass(UUID shipmentTripId, UUID supervisorId) {
+
+    WarehouseSupervisor supervisor =
+            warehouseSupervisorRepository.findById(supervisorId)
+                    .orElseThrow(() ->
+                            new BadRequestException(
+                                    "Warehouse supervisor profile not found"));
+
+    VehiclePass pass = vehiclePassRepository.findByShipmentTripId(shipmentTripId)
+            .orElseThrow(() ->
+                    new ConflictException("This lorry has no vehicle pass"));
+
+    requireWarehouse(pass, supervisor.getWarehouseId());
+
+    if (pass.getStatus() == VehiclePassStatus.USED) {
+        return pass;
+    }
+
+    if (pass.getStatus() != VehiclePassStatus.ISSUED) {
+        throw new ConflictException(
+                "Only an issued vehicle pass can be checked");
+    }
+
+    pass.setStatus(VehiclePassStatus.USED);
+    pass.setVerifiedBy(supervisorId);
+    pass.setVerifiedAt(AppTime.now());
+
+    return vehiclePassRepository.save(pass);
+}
+
+/**
+ * Prevents pickup confirmation until the supervisor has checked the vehicle pass.
+ */
+@Transactional(readOnly = true)
+public void requireVerifiedPass(UUID shipmentTripId) {
+
+    VehiclePass pass = vehiclePassRepository
+            .findByShipmentTripId(shipmentTripId)
+            .orElseThrow(() ->
+                    new ConflictException("This lorry has no vehicle pass"));
+
+    if (pass.getStatus() != VehiclePassStatus.USED) {
+        throw new ConflictException(
+                "Check the vehicle pass before confirming pickup");
+    }
+}
+
 // Warehouse Admin rejects the request with a mandatory reason.
 @Transactional
 public VehiclePassResponse reject(
@@ -158,8 +209,7 @@ public VehiclePassResponse reject(
         CustomUserDetails user) {
 
     WarehouseAdmin admin = warehouseAdminRepository.findById(user.getUserId())
-            .orElseThrow(() ->
-                    new BadRequestException("Warehouse admin profile not found"));
+            .orElseThrow(() ->new BadRequestException("Warehouse admin profile not found"));
 
     VehiclePass pass = getPass(passId);
 
@@ -213,7 +263,7 @@ public VehiclePassResponse scan(
 @Transactional
 public VehiclePassResponse verify(
         UUID passId,
-CustomUserDetails user) {
+        CustomUserDetails user) {
 
     WarehouseSupervisor supervisor =
             warehouseSupervisorRepository.findById(user.getUserId())
@@ -284,7 +334,6 @@ private UUID warehouseIdFor(CustomUserDetails user) {
             .orElseThrow(() ->
                     new BadRequestException("Warehouse profile not found"));
 }
-
 // Check whether the vehicle pass belongs to the given warehouse.
 private boolean belongsToWarehouse(
         VehiclePass pass,
@@ -340,7 +389,8 @@ private VehiclePassResponse toResponse(
             .orElseThrow(() ->
                     new ResourceNotFoundException(
                             "Shipment trip not found"));
-DispatchAllocation allocation = dispatchAllocationRepository
+
+    DispatchAllocation allocation = dispatchAllocationRepository
             .findById(trip.getDispatchAllocationId())
             .orElseThrow(() ->
                     new ResourceNotFoundException(
@@ -413,7 +463,7 @@ private String qrDataUri(String content) {
                         y,
                         matrix.get(x, y) ? 0xFF000000 : 0xFFFFFFFF
                 );
-            }
+                }
         }
 
         ByteArrayOutputStream output = new ByteArrayOutputStream();

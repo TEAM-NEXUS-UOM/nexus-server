@@ -5,6 +5,9 @@ import com.nexus.nexus_server.warehouse.entity.DispatchAllocation;
 import java.util.UUID;
 
 public interface DispatchAllocationRepository extends JpaRepository<DispatchAllocation, UUID> {
+    @org.springframework.data.jpa.repository.Query("select a from DispatchAllocation a where a.scheduleId in (select s.scheduleId from DispatchSchedule s where s.warehouseId = :warehouseId) order by a.updatedAt desc")
+    java.util.List<DispatchAllocation> findAllForWarehouse(@org.springframework.data.repository.query.Param("warehouseId") UUID warehouseId);
+
     java.util.List<DispatchAllocation> findByScheduleId(UUID scheduleId);
 
     // Which of these orders already have an allocation (one allocation per order)

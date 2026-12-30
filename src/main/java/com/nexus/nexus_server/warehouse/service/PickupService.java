@@ -11,6 +11,7 @@ import com.nexus.nexus_server.shipment.entity.ShipmentTrip;
 import com.nexus.nexus_server.shipment.enums.ShipmentTripStatus;
 import com.nexus.nexus_server.shipment.repository.ShipmentTripRepository;
 import com.nexus.nexus_server.shipment.service.ShipmentTripService;
+import com.nexus.nexus_server.shipment.service.VehiclePassService;
 import com.nexus.nexus_server.warehouse.dto.ConfirmPickupRequest;
 import com.nexus.nexus_server.warehouse.dto.PickupConfirmationResponse;
 import com.nexus.nexus_server.warehouse.dto.PickupItemRequest;
@@ -36,6 +37,7 @@ public class PickupService {
 
     private final ShipmentTripRepository shipmentTripRepository;
     private final ShipmentTripService shipmentTripService;
+    private final VehiclePassService vehiclePassService;
     private final DispatchAllocationService dispatchAllocationService;
     private final AgencyOrderRepository agencyOrderRepository;
     private final PickupConfirmationRepository pickupConfirmationRepository;
@@ -44,6 +46,7 @@ public class PickupService {
     public PickupService(
             ShipmentTripRepository shipmentTripRepository,
             ShipmentTripService shipmentTripService,
+            VehiclePassService vehiclePassService,
             DispatchAllocationService dispatchAllocationService,
             AgencyOrderRepository agencyOrderRepository,
             PickupConfirmationRepository pickupConfirmationRepository,
@@ -51,6 +54,7 @@ public class PickupService {
     ) {
         this.shipmentTripRepository = shipmentTripRepository;
         this.shipmentTripService = shipmentTripService;
+        this.vehiclePassService = vehiclePassService;
         this.dispatchAllocationService = dispatchAllocationService;
         this.agencyOrderRepository = agencyOrderRepository;
         this.pickupConfirmationRepository = pickupConfirmationRepository;
@@ -77,6 +81,9 @@ public class PickupService {
         if (!pickupConfirmationRepository.findByShipmentTripId(shipmentTripId).isEmpty()) {
             throw new ConflictException("Pickup was already confirmed for this lorry");
         }
+
+        // The pass gate check must happen before any allocation, trip or order mutation.
+        vehiclePassService.requireVerifiedPass(shipmentTripId);
 
         // Allocation: checks warehouse, agency acceptance and quantities; returns its order
         UUID orderId = dispatchAllocationService.markPickedUp(

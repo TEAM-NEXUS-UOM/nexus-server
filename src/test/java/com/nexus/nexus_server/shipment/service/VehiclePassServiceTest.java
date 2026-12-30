@@ -2,6 +2,7 @@ package com.nexus.nexus_server.shipment.service;
 
 import com.nexus.nexus_server.agency.repository.VehicleRepository;
 import com.nexus.nexus_server.common.util.AppTime;
+import com.nexus.nexus_server.common.exception.ConflictException;
 import com.nexus.nexus_server.shipment.entity.ShipmentTrip;
 import com.nexus.nexus_server.shipment.entity.VehiclePass;
 import com.nexus.nexus_server.shipment.enums.VehiclePassStatus;
@@ -16,10 +17,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 
 @ExtendWith(MockitoExtension.class)
@@ -31,7 +33,8 @@ class VehiclePassServiceTest {
 
     @BeforeEach
     void setUp(){
-        when(vehiclePassRepository.save(any(VehiclePass.class))).thenAnswer(call -> call.getArgument(0));
+        lenient().when(vehiclePassRepository.save(any(VehiclePass.class)))
+        .thenAnswer(call -> call.getArgument(0));
     }
 
     @Test
@@ -65,6 +68,27 @@ class VehiclePassServiceTest {
         assertEquals(AppTime.toBusinessDate(slot), pass.getValidOn());
     }
 
+
+
+    @Test
+    void requireVerifiedPass_uncheckedPass_throwsConflict() {
+        UUID tripId = UUID.randomUUID();
+        VehiclePass pass = new VehiclePass();
+        pass.setStatus(VehiclePassStatus.ISSUED);
+        when(vehiclePassRepository.findByShipmentTripId(tripId)).thenReturn(Optional.of(pass));
+
+        assertThrows(ConflictException.class, () -> vehiclePassService.requireVerifiedPass(tripId));
+    }
+
+    @Test
+    void requireVerifiedPass_usedPass_allowsPickup() {
+        UUID tripId = UUID.randomUUID();
+        VehiclePass pass = new VehiclePass();
+        pass.setStatus(VehiclePassStatus.USED);
+        when(vehiclePassRepository.findByShipmentTripId(tripId)).thenReturn(Optional.of(pass));
+
+        assertDoesNotThrow(() -> vehiclePassService.requireVerifiedPass(tripId));
+    }
 
     //test data helpers
 
