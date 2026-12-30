@@ -73,11 +73,12 @@ public class TripController {
     @GetMapping("/{tripId}")
     @PreAuthorize("hasAnyRole('AGENCY_MANAGER','AGENT')")
     @Operation(operationId = "getTrip", summary = "One trip with its driver, vehicle, shops and items")
-    public TripDetailResponse getTrip(
+    public ResponseEntity<TripDetailResponse> getTrip(
             @PathVariable UUID tripId,
-            @AuthenticationPrincipal CustomUserDetails user
+            @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        return tripService.getTrip(tripId, user);
+        TripDetailResponse response = tripService.getTrip(tripId, userDetails);
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping
@@ -95,22 +96,27 @@ public class TripController {
     public ResponseEntity<TripResponse> updateTripStatus(
             @PathVariable UUID tripId,
             @Valid @RequestBody UpdateTripStatusRequest request,
-            @AuthenticationPrincipal CustomUserDetails userDetails) {
-        return ResponseEntity.ok(
-                tripService.updateTripStatus(tripId, request, userDetails));
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        TripResponse response = tripService.updateTripStatus(tripId, request, userDetails);
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/stops/skipped")
     public ResponseEntity<List<TripStopDetailResponse>> getAllSkippedStops(
-            @AuthenticationPrincipal CustomUserDetails userDetails) {
-        return ResponseEntity.ok(tripService.getAllSkippedStops(userDetails));
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        List<TripStopDetailResponse> response = tripService.getAllSkippedStops(userDetails);
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{tripId}/stops/skipped")
     public ResponseEntity<List<TripStopDetailResponse>> getSkippedStopsByTripId(
             @PathVariable UUID tripId,
-            @AuthenticationPrincipal CustomUserDetails userDetails) {
-        return ResponseEntity.ok(tripService.getSkippedStopsByTripId(tripId, userDetails));
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        List<TripStopDetailResponse> response = tripService.getSkippedStopsByTripId(tripId, userDetails);
+        return ResponseEntity.ok(response);
     }
 
     @PatchMapping("/{tripId}/stops/{stopId}/status")
@@ -118,9 +124,10 @@ public class TripController {
             @PathVariable UUID tripId,
             @PathVariable UUID stopId,
             @Valid @RequestBody UpdateTripStopStatusRequest request,
-            @AuthenticationPrincipal CustomUserDetails userDetails) {
-        return ResponseEntity.ok(
-                tripService.updateTripStopStatus(tripId, stopId, request, userDetails));
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        TripStopResponse response = tripService.updateTripStopStatus(tripId, stopId, request, userDetails);
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/{tripId}/issues")
@@ -129,8 +136,8 @@ public class TripController {
             @Valid @RequestBody ReportDeliveryIssueRequest request,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(tripService.reportTripIssue(tripId, request, userDetails));
+        DeliveryIssueResponse response = tripService.reportTripIssue(tripId, request, userDetails);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @GetMapping("/{tripId}/issues")
@@ -138,6 +145,7 @@ public class TripController {
             @PathVariable UUID tripId,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        return ResponseEntity.ok(tripService.getTripIssues(tripId, userDetails));
+        List<DeliveryIssueResponse> response = tripService.getTripIssues(tripId, userDetails);
+        return ResponseEntity.ok(response);
     }
 }
