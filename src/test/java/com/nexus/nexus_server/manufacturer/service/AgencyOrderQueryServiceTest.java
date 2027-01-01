@@ -1,7 +1,7 @@
 package com.nexus.nexus_server.manufacturer.service;
 
 import com.nexus.nexus_server.agency.entity.Agency;
-import com.nexus.nexus_server.manufacturer.dto.AgencyOrderResponse;
+import com.nexus.nexus_server.manufacturer.dto.response.AgencyOrderResponse;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrder;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrderItem;
 import com.nexus.nexus_server.manufacturer.entity.SapReport;

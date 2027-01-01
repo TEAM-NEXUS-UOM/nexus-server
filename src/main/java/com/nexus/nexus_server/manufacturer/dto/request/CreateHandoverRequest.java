@@ -1,4 +1,4 @@
-package com.nexus.nexus_server.manufacturer.dto;
+package com.nexus.nexus_server.manufacturer.dto.request;
 
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;

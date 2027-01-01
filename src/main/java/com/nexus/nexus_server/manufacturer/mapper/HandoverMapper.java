@@ -1,7 +1,7 @@
 package com.nexus.nexus_server.manufacturer.mapper;
 
-import com.nexus.nexus_server.manufacturer.dto.HandoverItemResponse;
-import com.nexus.nexus_server.manufacturer.dto.HandoverResponse;
+import com.nexus.nexus_server.manufacturer.dto.response.HandoverItemResponse;
+import com.nexus.nexus_server.manufacturer.dto.response.HandoverResponse;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrder;
 import com.nexus.nexus_server.manufacturer.entity.AgencyOrderItem;
 import com.nexus.nexus_server.manufacturer.entity.WarehouseHandover;
