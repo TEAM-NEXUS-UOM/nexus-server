@@ -21,6 +21,7 @@ import com.nexus.nexus_server.common.util.AppTime;
 import com.nexus.nexus_server.product.entity.Product;
 import com.nexus.nexus_server.product.repository.ProductRepository;
 import com.nexus.nexus_server.security.CustomUserDetails;
+import com.nexus.nexus_server.trip.dto.CompletedTripSummaryResponse;
 import com.nexus.nexus_server.trip.dto.CreateTripRequest;
 import com.nexus.nexus_server.trip.dto.CreateTripStopRequest;
 import com.nexus.nexus_server.trip.dto.DeliveryIssueResponse;
@@ -147,6 +148,29 @@ public class TripService {
             throw new AccessDeniedException("You are not authorized to access trips");
         }
         return toResponses(trips);
+    }
+
+    /** Completed trips (tripId and tripDate only): the agent's own, or all of the manager's agency. */
+    @Transactional(readOnly = true)
+    public List<CompletedTripSummaryResponse> getCompletedTrips(CustomUserDetails userDetails) {
+        UUID userId = userDetails.getUserId();
+        Role role = userDetails.getUser().getRole();
+
+        List<DeliveryTrip> trips;
+        if (role == Role.AGENT) {
+            trips = deliveryTripRepository.findByAgentIdAndStatusOrderByTripDateDesc(
+                    userId, DeliveryTripStatus.COMPLETED);
+        } else if (role == Role.AGENCY_MANAGER) {
+            UUID agencyId = findManagerAgencyId(userDetails);
+            trips = deliveryTripRepository.findByAgencyIdAndStatusOrderByTripDateDesc(
+                    agencyId, DeliveryTripStatus.COMPLETED);
+        } else {
+            throw new AccessDeniedException("You are not authorized to access trips");
+        }
+
+        return trips.stream()
+                .map(trip -> new CompletedTripSummaryResponse(trip.getTripId(), trip.getTripDate()))
+                .toList();
     }
 
     /** The manager's trips: one date, or all (newest first) when no date is given. */
