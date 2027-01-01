@@ -29,6 +29,8 @@ public class WarehousePickupController {
     private final PickupService pickupService;
     private final WarehouseTripService warehouseTripService;
     private final VehiclePassService vehiclePassService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.nexus.nexus_server.warehouse.service.WarehouseVehiclePassService warehouseVehiclePassService;
 
     public WarehousePickupController(
             PickupService pickupService,
@@ -55,7 +57,7 @@ public class WarehousePickupController {
     @PatchMapping("/{shipmentTripId}/vehicle-pass/verify")
     @PreAuthorize("hasRole('WAREHOUSE_SUPERVISOR')")
     @Operation(operationId = "verifyWarehouseVehiclePass", summary = "Supervisor checks the issued vehicle pass before pickup")
-    public VehiclePass verifyVehiclePass(
+    public com.nexus.nexus_server.warehouse.dto.WarehouseVehiclePassResponse verifyVehiclePass(
             @PathVariable UUID shipmentTripId,
             @AuthenticationPrincipal CustomUserDetails user
     ) {
@@ -64,7 +66,8 @@ public class WarehousePickupController {
         if (!assignedToSupervisor) {
             throw new AccessDeniedException("This lorry is not assigned to the signed-in warehouse supervisor");
         }
-        return vehiclePassService.verifyPass(shipmentTripId, user.getUserId());
+        vehiclePassService.verifyPass(shipmentTripId, user.getUserId());
+        return warehouseVehiclePassService.byTrip(shipmentTripId);
     }
 
     @PostMapping("/{shipmentTripId}/pickup")
