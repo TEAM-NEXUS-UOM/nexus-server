@@ -81,6 +81,16 @@ public class AdminUserController {
         );
     }
 
+    // Reactivate a previously deactivated Manufacturer Admin.
+    @PatchMapping("/{userId}/reactivate")
+    public ResponseEntity<AdminUserResponse> reactivateManufacturerAdmin(
+            @PathVariable UUID userId
+    ) {
+        return ResponseEntity.ok(
+                adminUserService.reactivateManufacturerAdmin(userId)
+        );
+    }
+
     @PatchMapping("/{userId}/unlock")
     public ResponseEntity<UnlockAccountResponse> unlockAccount(
             @PathVariable UUID userId

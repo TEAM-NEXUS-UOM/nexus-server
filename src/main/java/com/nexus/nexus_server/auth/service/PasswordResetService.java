@@ -8,6 +8,7 @@ import com.nexus.nexus_server.auth.entity.AppUser;
 import com.nexus.nexus_server.auth.entity.PasswordResetOtp;
 import com.nexus.nexus_server.auth.repository.AppUserRepository;
 import com.nexus.nexus_server.auth.repository.PasswordResetOtpRepository;
+import com.nexus.nexus_server.common.enums.AccountStatus;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
@@ -264,6 +265,17 @@ public class PasswordResetService {
         user.setPasswordHash(
                 passwordEncoder.encode(request.getNewPassword())
         );
+
+        // Complete the first-login password change requirement.
+        user.setMustChangePassword(false);
+
+        // Unlock the account only if it is currently locked.
+        // INACTIVE accounts remain inactive.
+        if (user.getAccountStatus() == AccountStatus.LOCKED) {
+            user.setAccountStatus(AccountStatus.ACTIVE);
+            user.setFailedLoginAttempts(0);
+            user.setLockedAt(null);
+        }
 
         // Invalidate all previously issued JWT tokens.
         user.setTokenVersion(user.getTokenVersion() + 1);

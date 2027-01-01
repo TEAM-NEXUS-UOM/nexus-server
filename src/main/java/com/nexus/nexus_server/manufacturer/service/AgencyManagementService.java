@@ -1,13 +1,14 @@
 
 package com.nexus.nexus_server.manufacturer.service;
 
-import com.nexus.nexus_server.agency.entity.Agency;
 import com.nexus.nexus_server.agency.dto.AgencyResponse;
 import com.nexus.nexus_server.agency.dto.CreateAgencyRequest;
 import com.nexus.nexus_server.agency.dto.UpdateAgencyRequest;
+import com.nexus.nexus_server.agency.entity.Agency;
+import com.nexus.nexus_server.common.exception.BadRequestException;
+import com.nexus.nexus_server.common.exception.ConflictException;
+import com.nexus.nexus_server.common.exception.ResourceNotFoundException;
 import com.nexus.nexus_server.manufacturer.repository.AgencyRepository;
-
-import jakarta.persistence.EntityNotFoundException;
 
 import lombok.RequiredArgsConstructor;
 
@@ -18,6 +19,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -62,11 +64,11 @@ public class AgencyManagementService {
         String email = normalizeEmail(request.email());
 
         if (agencyRepository.existsByAgencyCodeIgnoreCase(agencyCode)) {
-            throw new IllegalArgumentException("Agency code already exists.");
+            throw new ConflictException("Agency code already exists.");
         }
 
         if (email != null && agencyRepository.existsByEmailIgnoreCase(email)) {
-            throw new IllegalArgumentException("Agency email already exists.");
+            throw new ConflictException("Agency email already exists.");
         }
 
         Agency agency = new Agency();
@@ -107,14 +109,14 @@ public class AgencyManagementService {
         if (agencyRepository.existsByAgencyCodeIgnoreCaseAndAgencyIdNot(
                 agencyCode, agencyId
         )) {
-            throw new IllegalArgumentException("Agency code already exists.");
+            throw new ConflictException("Agency code already exists.");
         }
 
         if (email != null &&
                 agencyRepository.existsByEmailIgnoreCaseAndAgencyIdNot(
                         email, agencyId
                 )) {
-            throw new IllegalArgumentException("Agency email already exists.");
+            throw new ConflictException("Agency email already exists.");
         }
 
         agency.setAgencyCode(agencyCode);
@@ -136,7 +138,7 @@ public class AgencyManagementService {
         Agency agency = findAgency(agencyId);
 
         if (!agency.isActive()) {
-            throw new IllegalArgumentException("Agency is already inactive.");
+            throw new ConflictException("Agency is already inactive.");
         }
 
         agency.setActive(false);
@@ -151,7 +153,7 @@ public class AgencyManagementService {
         Agency agency = findAgency(agencyId);
 
         if (agency.isActive()) {
-            throw new IllegalArgumentException("Agency is already active.");
+            throw new ConflictException("Agency is already active.");
         }
 
         agency.setActive(true);
@@ -164,7 +166,7 @@ public class AgencyManagementService {
     private Agency findAgency(UUID agencyId) {
         return agencyRepository.findById(agencyId)
                 .orElseThrow(() ->
-                        new EntityNotFoundException("Agency not found.")
+                        new ResourceNotFoundException("Agency not found.")
                 );
     }
 
@@ -178,21 +180,21 @@ public class AgencyManagementService {
             BigDecimal longitude
     ) {
         if (agencyCode == null || agencyCode.isBlank()) {
-            throw new IllegalArgumentException("Agency code is required.");
+            throw new BadRequestException("Agency code is required.");
         }
 
         if (agencyCode.trim().length() > 20) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     "Agency code cannot exceed 20 characters."
             );
         }
 
         if (agencyName == null || agencyName.isBlank()) {
-            throw new IllegalArgumentException("Agency name is required.");
+            throw new BadRequestException("Agency name is required.");
         }
 
         if (agencyName.trim().length() > 150) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     "Agency name cannot exceed 150 characters."
             );
         }
@@ -200,24 +202,24 @@ public class AgencyManagementService {
         if (email != null && !email.isBlank()) {
             if (email.trim().length() > 150 ||
                     !email.trim().matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
-                throw new IllegalArgumentException(
+                throw new BadRequestException(
                         "Please provide a valid email address."
                 );
             }
         }
 
         if (contactNumber == null || contactNumber.isBlank()) {
-            throw new IllegalArgumentException("Contact number is required.");
+            throw new BadRequestException("Contact number is required.");
         }
 
         if (contactNumber.trim().length() > 20) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     "Contact number cannot exceed 20 characters."
             );
         }
 
         if (address == null || address.isBlank()) {
-            throw new IllegalArgumentException("Address is required.");
+            throw new BadRequestException("Address is required.");
         }
 
         validateCoordinates(latitude, longitude);
@@ -228,7 +230,7 @@ public class AgencyManagementService {
             BigDecimal longitude
     ) {
         if ((latitude == null) != (longitude == null)) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     "Latitude and longitude must both be provided."
             );
         }
@@ -236,12 +238,12 @@ public class AgencyManagementService {
         if (latitude != null) {
             if (latitude.compareTo(BigDecimal.valueOf(-90)) < 0 ||
                     latitude.compareTo(BigDecimal.valueOf(90)) > 0) {
-                throw new IllegalArgumentException("Invalid latitude.");
+                throw new BadRequestException("Invalid latitude.");
             }
 
             if (longitude.compareTo(BigDecimal.valueOf(-180)) < 0 ||
                     longitude.compareTo(BigDecimal.valueOf(180)) > 0) {
-                throw new IllegalArgumentException("Invalid longitude.");
+                throw new BadRequestException("Invalid longitude.");
             }
         }
     }
@@ -255,7 +257,7 @@ public class AgencyManagementService {
             return null;
         }
 
-        return email.trim().toLowerCase();
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     private AgencyResponse toResponse(Agency agency) {

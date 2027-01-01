@@ -9,6 +9,8 @@ import com.nexus.nexus_server.auth.entity.AppUser;
 import com.nexus.nexus_server.auth.repository.AppUserRepository;
 import com.nexus.nexus_server.common.enums.AccountStatus;
 import com.nexus.nexus_server.common.enums.Role;
+import com.nexus.nexus_server.manufacturer.entity.ManufacturingAdmin;
+import com.nexus.nexus_server.manufacturer.repository.ManufacturingAdminRepository;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,13 +27,16 @@ import java.util.UUID;
 public class AdminUserService {
 
     private final AppUserRepository appUserRepository;
+    private final ManufacturingAdminRepository manufacturingAdminRepository;
     private final PasswordEncoder passwordEncoder;
 
     public AdminUserService(
             AppUserRepository appUserRepository,
+            ManufacturingAdminRepository manufacturingAdminRepository,
             PasswordEncoder passwordEncoder
     ) {
         this.appUserRepository = appUserRepository;
+        this.manufacturingAdminRepository = manufacturingAdminRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -103,7 +108,17 @@ public class AdminUserService {
         user.setFailedLoginAttempts(0);
         user.setTokenVersion(0);
 
+        // Require the new user to change the temporary password at first login.
+        user.setMustChangePassword(true);
+
         AppUser saved = appUserRepository.saveAndFlush(user);
+
+        ManufacturingAdmin manufacturingAdmin = new ManufacturingAdmin();
+        manufacturingAdmin.setUserId(saved.getUserId());
+        manufacturingAdmin.setRole(Role.MANUFACTURING_ADMIN);
+        manufacturingAdmin.setCreatedBy(actorId);
+
+        manufacturingAdminRepository.save(manufacturingAdmin);
 
         return AdminUserResponse.from(saved);
     }
@@ -175,6 +190,32 @@ public class AdminUserService {
         user.setTokenVersion(user.getTokenVersion() + 1);
 
         return AdminUserResponse.from(appUserRepository.saveAndFlush(user));
+    }
+
+    // Reactivate a previously deactivated Manufacturer Admin.
+    @Transactional
+    public AdminUserResponse reactivateManufacturerAdmin(UUID userId) {
+        AppUser user = findManufacturerAdmin(userId);
+
+        if (user.getAccountStatus() != AccountStatus.INACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Only inactive accounts can be reactivated"
+            );
+        }
+
+        user.setAccountStatus(AccountStatus.ACTIVE);
+        user.setDeactivatedAt(null);
+        user.setDeactivatedBy(null);
+        user.setFailedLoginAttempts(0);
+        user.setLockedAt(null);
+
+        // Invalidate tokens that were issued before reactivation.
+        user.setTokenVersion(user.getTokenVersion() + 1);
+
+        AppUser savedUser = appUserRepository.saveAndFlush(user);
+
+        return AdminUserResponse.from(savedUser);
     }
 
     @Transactional
