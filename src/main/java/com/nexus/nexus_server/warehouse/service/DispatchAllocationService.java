@@ -107,6 +107,10 @@ public class DispatchAllocationService {
                     + "; the agency must accept it before pickup");
         }
 
+        if ("RETURNED".equals(allocation.getDispatchReviewStatus())) {
+            throw new ConflictException("The dispatch review returned this order; it cannot leave yet");
+        }
+
         List<DispatchAllocationItem> items = dispatchAllocationItemRepository.findByDispatchAllocationId(allocationId);
         rejectUnknownItems(items, loadedQtyByItemId);
         for (DispatchAllocationItem item : items) {
