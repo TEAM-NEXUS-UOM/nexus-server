@@ -10,6 +10,7 @@ import com.nexus.nexus_server.security.CustomUserDetails;
 import com.nexus.nexus_server.shipment.entity.ShipmentTrip;
 import com.nexus.nexus_server.shipment.repository.ShipmentTripRepository;
 import com.nexus.nexus_server.shipment.service.ShipmentTripService;
+import com.nexus.nexus_server.shipment.service.VehiclePassService;
 import com.nexus.nexus_server.warehouse.dto.PickupConfirmationResponse;
 import com.nexus.nexus_server.warehouse.entity.PickupConfirmation;
 import com.nexus.nexus_server.warehouse.entity.WarehouseSupervisor;
@@ -42,6 +43,7 @@ class PickupServiceTest {
 
     @Mock private ShipmentTripRepository shipmentTripRepository;
     @Mock private ShipmentTripService shipmentTripService;
+    @Mock private VehiclePassService vehiclePassService;
     @Mock private DispatchAllocationService dispatchAllocationService;
     @Mock private AgencyOrderRepository agencyOrderRepository;
     @Mock private PickupConfirmationRepository pickupConfirmationRepository;
@@ -61,9 +63,28 @@ class PickupServiceTest {
 
         PickupConfirmationResponse response = service.confirmPickup(TRIP_ID, null, supervisor());
 
+        verify(vehiclePassService).requireVerifiedPass(TRIP_ID);
         verify(shipmentTripService).markPickedUp(TRIP_ID);
         verify(pickupConfirmationRepository).save(any(PickupConfirmation.class));
         assertEquals(AgencyOrderStatus.DISPATCHED.name(), response.orderStatus());
+    }
+
+
+    @Test
+    void confirmPickup_passNotChecked_throwsConflictBeforeMarkingTripPickedUp() {
+        givenSupervisor();
+        givenTrip();
+        when(pickupConfirmationRepository.findByShipmentTripId(TRIP_ID)).thenReturn(List.of());
+        doThrow(new ConflictException("Check the vehicle pass before confirming pickup"))
+                .when(vehiclePassService).requireVerifiedPass(TRIP_ID);
+
+        assertThrows(ConflictException.class,
+                () -> service.confirmPickup(TRIP_ID, null, supervisor()));
+
+        verify(vehiclePassService).requireVerifiedPass(TRIP_ID);
+        verifyNoInteractions(dispatchAllocationService);
+        verify(shipmentTripService, never()).markPickedUp(TRIP_ID);
+        verify(pickupConfirmationRepository, never()).save(any(PickupConfirmation.class));
     }
 
     @Test
