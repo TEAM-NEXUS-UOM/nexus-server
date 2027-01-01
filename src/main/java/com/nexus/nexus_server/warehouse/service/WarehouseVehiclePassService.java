@@ -64,6 +64,11 @@ public class WarehouseVehiclePassService {
         if(pass.getStatus()!=VehiclePassStatus.REQUESTED) throw new ConflictException("Only a requested pass can be rejected");
         pass.setStatus(VehiclePassStatus.REJECTED); pass.setRejectionReason(reason.trim()); return toResponse(pass);
     }
+    @Transactional(readOnly=true)
+    public WarehouseVehiclePassResponse byTrip(UUID shipmentTripId) {
+        return passRepository.findByShipmentTripId(shipmentTripId).map(this::toResponse)
+                .orElseThrow(()->new ResourceNotFoundException("Vehicle pass not found"));
+    }
     private VehiclePass findOwned(UUID passId, CustomUserDetails user) {
         VehiclePass pass=passRepository.findById(passId).orElseThrow(()->new ResourceNotFoundException("Vehicle pass not found"));
         ShipmentTrip trip=tripRepository.findById(pass.getShipmentTripId()).orElseThrow(()->new ResourceNotFoundException("Shipment trip not found"));
@@ -86,6 +91,6 @@ public class WarehouseVehiclePassService {
                 trip.getVehicleId(),vehicle==null?"Unknown":vehicle.getRegistrationNumber(),trip.getDriverId(),
                 driver==null?"Unknown":driver.getFullName(),driver==null?null:driver.getContactNumber(),trip.getAgentId(),
                 pass.getValidOn(),pass.getStatus(),pass.getIssuedBy(),pass.getIssuedAt(),pass.getVerifiedBy(),pass.getVerifiedAt(),
-                pass.getQrToken(),pass.getRejectionReason());
+                null,pass.getRejectionReason());
     }
 }
