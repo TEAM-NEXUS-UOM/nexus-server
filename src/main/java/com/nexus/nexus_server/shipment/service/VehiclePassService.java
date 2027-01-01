@@ -444,7 +444,7 @@ private VehiclePassResponse toResponse(
 }
 
 // Generate a QR code image containing the secure vehicle pass token.
-private String qrDataUri(String content) {
+public static String qrDataUri(String content) {
 
     try {
         Map<EncodeHintType, Object> hints = new HashMap<>();

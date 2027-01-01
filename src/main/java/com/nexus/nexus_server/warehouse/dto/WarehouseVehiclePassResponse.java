@@ -8,4 +8,10 @@ public record WarehouseVehiclePassResponse(UUID passId, String passNumber, UUID 
         String vehicleRegistration, UUID driverId, String driverName, String driverContact,
         UUID agentId, LocalDate validOn, VehiclePassStatus status, UUID issuedBy,
         OffsetDateTime issuedAt, UUID verifiedBy, OffsetDateTime verifiedAt,
-        String qrToken, String rejectionReason) {}
+        String qrToken, String rejectionReason, String qrImage) {
+    public WarehouseVehiclePassResponse withQrImage(String image) {
+        return new WarehouseVehiclePassResponse(passId, passNumber, shipmentTripId, dispatchAllocationId, agencyId,
+                agencyName, vehicleId, vehicleRegistration, driverId, driverName, driverContact, agentId, validOn,
+                status, issuedBy, issuedAt, verifiedBy, verifiedAt, qrToken, rejectionReason, image);
+    }
+}
