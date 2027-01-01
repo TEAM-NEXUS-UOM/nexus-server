@@ -168,6 +168,7 @@ public VehiclePass verifyPass(UUID shipmentTripId, UUID supervisorId) {
 
     requireWarehouse(pass, supervisor.getWarehouseId());
 
+    requireValidToday(pass);
     if (pass.getStatus() == VehiclePassStatus.USED) {
         return pass;
     }
@@ -279,6 +280,7 @@ public VehiclePassResponse verify(
         throw new ConflictException(
                 "Only ISSUED passes can be verified");
     }
+    requireValidToday(pass);
 
     pass.setVerifiedBy(supervisor.getUserId());
     pass.setVerifiedAt(AppTime.now());
@@ -322,6 +324,12 @@ public VehiclePassResponse cancel(
     pass.setStatus(VehiclePassStatus.CANCELLED);
 
     return toResponse(vehiclePassRepository.save(pass), false);
+}
+
+private void requireValidToday(VehiclePass pass) {
+    if (!AppTime.today().equals(pass.getValidOn())) {
+        throw new ConflictException("Vehicle pass is valid on " + pass.getValidOn() + ", not today");
+    }
 }
 
 // Find the warehouse ID of the logged-in user.
