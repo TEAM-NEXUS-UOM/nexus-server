@@ -1,29 +1,20 @@
-
 package com.nexus.nexus_server.manufacturer.controller;
 
 import com.nexus.nexus_server.manufacturer.dto.request.SapReportImportRequest;
-import com.nexus.nexus_server.manufacturer.dto.response.SapReportImportResponse;
+import com.nexus.nexus_server.manufacturer.dto.response.ConfirmSapReportResponse;
 import com.nexus.nexus_server.manufacturer.dto.response.GenerateAgencyOrdersResponse;
+import com.nexus.nexus_server.manufacturer.dto.response.SapReportImportResponse;
 import com.nexus.nexus_server.manufacturer.dto.response.SapReportResponse;
-
-import com.nexus.nexus_server.manufacturer.service.SapReportImportService;
+import com.nexus.nexus_server.manufacturer.service.AgencyOrderConfirmationService;
 import com.nexus.nexus_server.manufacturer.service.AgencyOrderGenerationService;
+import com.nexus.nexus_server.manufacturer.service.SapReportImportService;
 import com.nexus.nexus_server.manufacturer.service.SapReportQueryService;
-
 import com.nexus.nexus_server.security.CustomUserDetails;
-
 import jakarta.validation.Valid;
-
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
@@ -36,29 +27,24 @@ public class SapReportController {
     private final SapReportImportService sapReportImportService;
     private final AgencyOrderGenerationService agencyOrderGenerationService;
     private final SapReportQueryService sapReportQueryService;
+    private final AgencyOrderConfirmationService agencyOrderConfirmationService;
 
     public SapReportController(
             SapReportImportService sapReportImportService,
             AgencyOrderGenerationService agencyOrderGenerationService,
-            SapReportQueryService sapReportQueryService
+            SapReportQueryService sapReportQueryService,
+            AgencyOrderConfirmationService agencyOrderConfirmationService
     ) {
         this.sapReportImportService = sapReportImportService;
         this.agencyOrderGenerationService = agencyOrderGenerationService;
         this.sapReportQueryService = sapReportQueryService;
+        this.agencyOrderConfirmationService = agencyOrderConfirmationService;
     }
 
-    /**
-     * Get all SAP reports with their report items.
-     *
-     * GET /api/manufacturer/sap-reports
-     */
     @GetMapping
     public List<SapReportResponse> getAllReports() {
         return sapReportQueryService.getAllReports();
     }
-
-    //Import SAP Excel report
-    //POST /api/manufacturer/sap-reports/import
 
     @PostMapping(
             value = "/import",
@@ -70,11 +56,19 @@ public class SapReportController {
     ) {
         return sapReportImportService.importReport(request, user);
     }
+
     @PostMapping("/{reportId}/generate-orders")
     public GenerateAgencyOrdersResponse generateOrders(
             @PathVariable UUID reportId,
             @AuthenticationPrincipal CustomUserDetails user
     ) {
         return agencyOrderGenerationService.generateOrders(reportId, user);
+    }
+
+    @PatchMapping("/{reportId}/confirm")
+    public ConfirmSapReportResponse confirmEntireReport(
+            @PathVariable UUID reportId
+    ) {
+        return agencyOrderConfirmationService.confirmEntireReport(reportId);
     }
 }

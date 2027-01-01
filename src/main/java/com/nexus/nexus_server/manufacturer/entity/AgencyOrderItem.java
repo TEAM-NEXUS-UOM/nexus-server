@@ -42,4 +42,10 @@ public class AgencyOrderItem {
 
     @Column(name = "allocated_qty", nullable = false)
     private Integer allocatedQty = 0;
+
+    @Column(name = "manufacturer_allocation_status", nullable = false, length = 20)
+    private String manufacturerAllocationStatus = "PENDING";
+
+    @Column(name = "manufacturer_allocated_qty", nullable = false)
+    private Integer manufacturerAllocatedQty = 0;
 }
