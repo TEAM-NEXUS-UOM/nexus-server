@@ -8,6 +8,26 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface AgencyRepository extends JpaRepository<Agency, UUID> {
+
+    // Existing methods
     List<Agency> findByActiveTrue();
+
     Optional<Agency> findByAgencyCode(String agencyCode);
+
+    // Agency management methods
+    List<Agency> findByActiveTrueOrderByAgencyNameAsc();
+
+    boolean existsByAgencyCodeIgnoreCase(String agencyCode);
+
+    boolean existsByEmailIgnoreCase(String email);
+
+    boolean existsByAgencyCodeIgnoreCaseAndAgencyIdNot(
+            String agencyCode,
+            UUID agencyId
+    );
+
+    boolean existsByEmailIgnoreCaseAndAgencyIdNot(
+            String email,
+            UUID agencyId
+    );
 }

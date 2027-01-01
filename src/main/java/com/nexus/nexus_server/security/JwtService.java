@@ -1,4 +1,3 @@
-
 package com.nexus.nexus_server.security;
 
 import com.nexus.nexus_server.auth.entity.AppUser;
@@ -13,7 +12,6 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.util.Date;
-import java.util.UUID;
 
 @Service
 public class JwtService {
@@ -31,12 +29,14 @@ public class JwtService {
 
         this.jwtExpiration = jwtExpiration;
     }
+
     // Generate JWT token
     public String generateToken(CustomUserDetails userDetails) {
 
         AppUser user = userDetails.getUser();
 
         Date issuedAt = new Date();
+
         Date expiration = new Date(
                 issuedAt.getTime() + jwtExpiration
         );
@@ -45,6 +45,7 @@ public class JwtService {
                 .subject(user.getEmail())
                 .claim("userId", user.getUserId().toString())
                 .claim("role", user.getRole().name())
+                .claim("tokenVersion", user.getTokenVersion())
                 .issuedAt(issuedAt)
                 .expiration(expiration)
                 .signWith(signingKey)
@@ -56,7 +57,7 @@ public class JwtService {
         return extractAllClaims(token).getSubject();
     }
 
-    // Validate JWT token
+    // Validate JWT token and token version
     public boolean isTokenValid(
             String token,
             UserDetails userDetails
@@ -64,7 +65,17 @@ public class JwtService {
         try {
             String username = extractUsername(token);
 
+            if (!(userDetails instanceof CustomUserDetails customUserDetails)) {
+                return false;
+            }
+
+            Integer tokenVersion = extractAllClaims(token)
+                    .get("tokenVersion", Integer.class);
+
             return username.equals(userDetails.getUsername())
+                    && tokenVersion != null
+                    && tokenVersion == customUserDetails.getUser()
+                    .getTokenVersion()
                     && !isTokenExpired(token);
 
         } catch (JwtException | IllegalArgumentException exception) {

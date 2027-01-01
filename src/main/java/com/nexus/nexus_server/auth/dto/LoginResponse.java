@@ -1,4 +1,3 @@
-
 package com.nexus.nexus_server.auth.dto;
 
 import java.util.UUID;
@@ -12,13 +11,9 @@ public class LoginResponse {
     private String fullName;
     private String email;
     private String role;
-    /** Set only for agency managers; null for other roles. */
     private UUID agencyId;
-    /** Set only for warehouse admins and supervisors; null for other roles. */
     private UUID warehouseId;
-
-    public LoginResponse() {
-    }
+    private boolean mustChangePassword;
 
     public LoginResponse(
             String message,
@@ -29,7 +24,8 @@ public class LoginResponse {
             String email,
             String role,
             UUID agencyId,
-            UUID warehouseId
+            UUID warehouseId,
+            boolean mustChangePassword
     ) {
         this.message = message;
         this.accessToken = accessToken;
@@ -40,6 +36,7 @@ public class LoginResponse {
         this.role = role;
         this.agencyId = agencyId;
         this.warehouseId = warehouseId;
+        this.mustChangePassword = mustChangePassword;
     }
 
     public String getMessage() {
@@ -77,4 +74,9 @@ public class LoginResponse {
     public UUID getWarehouseId() {
         return warehouseId;
     }
+
+    public boolean isMustChangePassword() {
+        return mustChangePassword;
+    }
+
 }
