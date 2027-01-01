@@ -107,10 +107,15 @@ public class DispatchAllocationService {
                     + "; the agency must accept it before pickup");
         }
 
+        if ("RETURNED".equals(allocation.getDispatchReviewStatus())) {
+            throw new ConflictException("The dispatch review returned this order; it cannot leave yet");
+        }
+
         List<DispatchAllocationItem> items = dispatchAllocationItemRepository.findByDispatchAllocationId(allocationId);
         rejectUnknownItems(items, loadedQtyByItemId);
         for (DispatchAllocationItem item : items) {
-            int loadedQty = loadedQtyByItemId.getOrDefault(item.getAllocationItemId(), item.getAllocatedQty());
+            int savedQty = item.getLoadedQty() != null ? item.getLoadedQty() : item.getAllocatedQty();
+            int loadedQty = loadedQtyByItemId.getOrDefault(item.getAllocationItemId(), savedQty);
             if (loadedQty > item.getAllocatedQty()) {
                 throw new BadRequestException(
                         "Loaded quantity " + loadedQty + " is more than the allocated quantity " + item.getAllocatedQty());

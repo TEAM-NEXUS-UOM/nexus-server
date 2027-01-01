@@ -21,6 +21,7 @@ import com.nexus.nexus_server.warehouse.entity.DispatchAllocationItem;
 import com.nexus.nexus_server.warehouse.mapper.WarehouseTripMapper;
 import com.nexus.nexus_server.warehouse.repository.DispatchAllocationItemRepository;
 import com.nexus.nexus_server.warehouse.repository.DispatchAllocationRepository;
+import com.nexus.nexus_server.warehouse.repository.DispatchScheduleRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +46,7 @@ public class WarehouseTripService {
     private final DriverRepository driverRepository;
     private final AgentRepository agentRepository;
     private final WarehouseContextService warehouseContextService;
+    private final DispatchScheduleRepository dispatchScheduleRepository;
 
     public WarehouseTripService(
             ShipmentTripRepository shipmentTripRepository,
@@ -55,7 +57,8 @@ public class WarehouseTripService {
             VehicleRepository vehicleRepository,
             DriverRepository driverRepository,
             AgentRepository agentRepository,
-            WarehouseContextService warehouseContextService
+            WarehouseContextService warehouseContextService,
+            DispatchScheduleRepository dispatchScheduleRepository
     ) {
         this.shipmentTripRepository = shipmentTripRepository;
         this.dispatchAllocationRepository = dispatchAllocationRepository;
@@ -66,6 +69,7 @@ public class WarehouseTripService {
         this.driverRepository = driverRepository;
         this.agentRepository = agentRepository;
         this.warehouseContextService = warehouseContextService;
+        this.dispatchScheduleRepository = dispatchScheduleRepository;
     }
 
     /** Trips for the user's own warehouse, soonest pickup first; optionally only one status (e.g. SCHEDULED). */
@@ -77,6 +81,14 @@ public class WarehouseTripService {
         if (trips.isEmpty()) {
             return List.of();
         }
+        // Supervisors see only trips assigned to their user account; admins see all warehouse trips.
+        boolean supervisor = user.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_WAREHOUSE_SUPERVISOR"));
+        if (supervisor) {
+            trips = trips.stream().filter(trip -> dispatchAllocationRepository.findById(trip.getDispatchAllocationId())
+                    .flatMap(allocation -> dispatchScheduleRepository.findById(allocation.getScheduleId()))
+                    .map(schedule -> user.getUserId().equals(schedule.getSupervisorId())).orElse(false)).toList();
+        }
+        if (trips.isEmpty()) return List.of();
 
         // Load the related rows once per table, not once per trip
         List<UUID> allocationIds = trips.stream().map(ShipmentTrip::getDispatchAllocationId).toList();

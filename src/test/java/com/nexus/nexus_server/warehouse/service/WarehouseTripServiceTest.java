@@ -27,6 +27,7 @@ import com.nexus.nexus_server.warehouse.entity.WarehouseAdmin;
 import com.nexus.nexus_server.warehouse.enums.DispatchAllocationStatus;
 import com.nexus.nexus_server.warehouse.repository.DispatchAllocationItemRepository;
 import com.nexus.nexus_server.warehouse.repository.DispatchAllocationRepository;
+import com.nexus.nexus_server.warehouse.repository.DispatchScheduleRepository;
 import com.nexus.nexus_server.warehouse.repository.WarehouseAdminRepository;
 import com.nexus.nexus_server.warehouse.repository.WarehouseSupervisorRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,6 +62,7 @@ class WarehouseTripServiceTest {
     @Mock private AgentRepository agentRepository;
     @Mock private WarehouseAdminRepository warehouseAdminRepository;
     @Mock private WarehouseSupervisorRepository warehouseSupervisorRepository;
+    @Mock private DispatchScheduleRepository dispatchScheduleRepository;
 
     private WarehouseTripService service;
 
@@ -69,7 +71,7 @@ class WarehouseTripServiceTest {
         service = new WarehouseTripService(shipmentTripRepository, dispatchAllocationRepository,
                 dispatchAllocationItemRepository, agencyOrderItemRepository, agencyRepository,
                 vehicleRepository, driverRepository, agentRepository,
-                new WarehouseContextService(warehouseAdminRepository, warehouseSupervisorRepository));
+                new WarehouseContextService(warehouseAdminRepository, warehouseSupervisorRepository), dispatchScheduleRepository);
     }
 
     @Test

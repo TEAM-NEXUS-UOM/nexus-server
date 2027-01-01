@@ -1,20 +1,20 @@
 
 package com.nexus.nexus_server.manufacturer.controller;
 
+import com.nexus.nexus_server.manufacturer.dto.response.AgencyOrderItemAllocationResponse;
 import com.nexus.nexus_server.manufacturer.dto.response.AgencyOrderResponse;
-import com.nexus.nexus_server.manufacturer.dto.WarehouseSummaryResponse;
+import com.nexus.nexus_server.manufacturer.dto.response.WarehouseSummaryResponse;
 import com.nexus.nexus_server.manufacturer.enums.AgencyOrderStatus;
+import com.nexus.nexus_server.manufacturer.service.AgencyOrderAllocationService;
 import com.nexus.nexus_server.manufacturer.service.AgencyOrderConfirmationService;
 import com.nexus.nexus_server.manufacturer.service.AgencyOrderQueryService;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
@@ -24,25 +24,31 @@ import java.util.UUID;
 @PreAuthorize("hasRole('MANUFACTURING_ADMIN')")
 @Tag(
         name = "Manufacturer lookups",
-        description = "Orders and warehouses for the manufacturer's order management workflow"
+        description = "Orders, warehouses and stock allocation for the manufacturer workflow"
 )
 public class ManufacturerLookupController {
 
     private final AgencyOrderQueryService agencyOrderQueryService;
     private final AgencyOrderConfirmationService agencyOrderConfirmationService;
+    private final AgencyOrderAllocationService agencyOrderAllocationService;
 
     public ManufacturerLookupController(
             AgencyOrderQueryService agencyOrderQueryService,
-            AgencyOrderConfirmationService agencyOrderConfirmationService
+            AgencyOrderConfirmationService agencyOrderConfirmationService,
+            AgencyOrderAllocationService agencyOrderAllocationService
     ) {
         this.agencyOrderQueryService = agencyOrderQueryService;
         this.agencyOrderConfirmationService = agencyOrderConfirmationService;
+        this.agencyOrderAllocationService = agencyOrderAllocationService;
     }
 
+    /**
+     * List agency orders.
+     */
     @GetMapping("/agency-orders")
     @Operation(
             operationId = "listAgencyOrders",
-            summary = "List agency orders; ?status=CONFIRMED shows orders that can still be sent to a warehouse"
+            summary = "List agency orders"
     )
     public List<AgencyOrderResponse> listOrders(
             @RequestParam(required = false) AgencyOrderStatus status
@@ -50,6 +56,9 @@ public class ManufacturerLookupController {
         return agencyOrderQueryService.listOrders(status);
     }
 
+    /**
+     * List active warehouses available for handover.
+     */
     @GetMapping("/warehouses")
     @Operation(
             operationId = "listWarehouses",
@@ -59,6 +68,9 @@ public class ManufacturerLookupController {
         return agencyOrderQueryService.listWarehouses();
     }
 
+    /**
+     * Confirm a draft agency order.
+     */
     @PatchMapping("/agency-orders/{id}/confirm")
     @Operation(
             operationId = "confirmAgencyOrder",
@@ -68,5 +80,20 @@ public class ManufacturerLookupController {
             @PathVariable UUID id
     ) {
         return agencyOrderConfirmationService.confirmOrder(id);
+    }
+
+    /**
+     * Reject an individual agency order item.
+     */
+    @PostMapping("/agency-order-items/{itemId}/reject")
+    @Operation(
+            operationId = "rejectAgencyOrderItem",
+            summary = "Reject an individual agency order item"
+    )
+    public AgencyOrderItemAllocationResponse rejectOrderItem(
+            @PathVariable UUID itemId,
+            @AuthenticationPrincipal(expression = "userId") UUID userId
+    ) {
+        return agencyOrderAllocationService.reject(itemId, userId);
     }
 }

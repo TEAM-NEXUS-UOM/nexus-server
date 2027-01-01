@@ -1,9 +1,11 @@
+
 package com.nexus.nexus_server.manufacturer.controller;
 
 import com.nexus.nexus_server.manufacturer.dto.request.SapReportImportRequest;
 import com.nexus.nexus_server.manufacturer.dto.response.GenerateAgencyOrdersResponse;
 import com.nexus.nexus_server.manufacturer.dto.response.SapReportImportResponse;
 import com.nexus.nexus_server.manufacturer.dto.response.SapReportResponse;
+import com.nexus.nexus_server.manufacturer.service.AgencyOrderConfirmationService;
 import com.nexus.nexus_server.manufacturer.service.AgencyOrderGenerationService;
 import com.nexus.nexus_server.manufacturer.service.SapReportImportService;
 import com.nexus.nexus_server.manufacturer.service.SapReportQueryService;
@@ -19,7 +21,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,6 +38,9 @@ class SapReportControllerTest {
     private SapReportQueryService sapReportQueryService;
 
     @Mock
+    private AgencyOrderConfirmationService agencyOrderConfirmationService;
+
+    @Mock
     private CustomUserDetails user;
 
     private SapReportController controller;
@@ -46,7 +50,8 @@ class SapReportControllerTest {
         controller = new SapReportController(
                 sapReportImportService,
                 agencyOrderGenerationService,
-                sapReportQueryService
+                sapReportQueryService,
+                agencyOrderConfirmationService
         );
     }
 
@@ -68,7 +73,8 @@ class SapReportControllerTest {
         when(sapReportQueryService.getAllReports())
                 .thenReturn(expectedReports);
 
-        List<SapReportResponse> actualReports = controller.getAllReports();
+        List<SapReportResponse> actualReports =
+                controller.getAllReports();
 
         assertSame(expectedReports, actualReports);
 
@@ -90,14 +96,15 @@ class SapReportControllerTest {
                 LocalDate.of(2026, 12, 26)
         );
 
-        SapReportImportResponse expectedResponse = new SapReportImportResponse(
-                UUID.randomUUID(),
-                "sap-report.xlsx",
-                LocalDate.of(2026, 12, 26),
-                "PENDING",
-                5,
-                2
-        );
+        SapReportImportResponse expectedResponse =
+                new SapReportImportResponse(
+                        UUID.randomUUID(),
+                        "sap-report.xlsx",
+                        LocalDate.of(2026, 12, 26),
+                        "PENDING",
+                        5,
+                        2
+                );
 
         when(sapReportImportService.importReport(request, user))
                 .thenReturn(expectedResponse);
@@ -107,7 +114,8 @@ class SapReportControllerTest {
 
         assertSame(expectedResponse, actualResponse);
 
-        verify(sapReportImportService).importReport(request, user);
+        verify(sapReportImportService)
+                .importReport(request, user);
     }
 
     @Test
