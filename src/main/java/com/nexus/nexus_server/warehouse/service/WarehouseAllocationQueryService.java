@@ -96,6 +96,20 @@ public class WarehouseAllocationQueryService {
         WarehouseSupervisor supervisor = supervisorRepository.findById(request.supervisorId())
                 .orElseThrow(() -> new com.nexus.nexus_server.common.exception.ResourceNotFoundException("Warehouse supervisor not found"));
         if (!supervisor.getWarehouseId().equals(schedule.getWarehouseId())) throw new AccessDeniedException("Supervisor belongs to another warehouse");
+        // A schedule can hold several orders: give this order its own one before changing it.
+        boolean changed = !request.supervisorId().equals(schedule.getSupervisorId())
+                || !request.pickupScheduledAt().toLocalDate().equals(schedule.getScheduledDate());
+        if (changed && allocationRepository.existsByScheduleIdAndDispatchAllocationIdNot(schedule.getScheduleId(), allocationId)) {
+            DispatchSchedule own = new DispatchSchedule();
+            own.setHandoverId(schedule.getHandoverId());
+            own.setWarehouseId(schedule.getWarehouseId());
+            own.setCreatedBy(schedule.getCreatedBy());
+            own.setSupervisorId(request.supervisorId());
+            own.setScheduledDate(request.pickupScheduledAt().toLocalDate());
+            own.setStatus(DispatchScheduleStatus.PUBLISHED);
+            schedule = scheduleRepository.save(own);
+            allocation.setScheduleId(schedule.getScheduleId());
+        }
         schedule.setSupervisorId(request.supervisorId());
         schedule.setScheduledDate(request.pickupScheduledAt().toLocalDate());
         schedule.setStatus(DispatchScheduleStatus.PUBLISHED);

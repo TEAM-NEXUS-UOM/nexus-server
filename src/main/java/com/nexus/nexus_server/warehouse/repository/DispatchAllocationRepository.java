@@ -23,4 +23,5 @@ public interface DispatchAllocationRepository extends JpaRepository<DispatchAllo
 
     // One allocation per order (uq_dispatch_allocation_order)
     boolean existsByOrderId(UUID orderId);
+    boolean existsByScheduleIdAndDispatchAllocationIdNot(UUID scheduleId, UUID dispatchAllocationId);
 }
