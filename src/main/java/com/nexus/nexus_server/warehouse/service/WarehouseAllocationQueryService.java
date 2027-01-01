@@ -91,11 +91,14 @@ public class WarehouseAllocationQueryService {
     public WarehouseAllocationDetailResponse schedule(UUID allocationId, WarehouseScheduleUpdateRequest request, CustomUserDetails user) {
         requireAdmin(user);
         DispatchAllocation allocation = findOwned(allocationId, user);
+        requireOpen(allocation);
         DispatchSchedule schedule = scheduleRepository.findById(allocation.getScheduleId())
                 .orElseThrow(() -> new com.nexus.nexus_server.common.exception.ResourceNotFoundException("Dispatch schedule not found"));
         WarehouseSupervisor supervisor = supervisorRepository.findById(request.supervisorId())
                 .orElseThrow(() -> new com.nexus.nexus_server.common.exception.ResourceNotFoundException("Warehouse supervisor not found"));
         if (!supervisor.getWarehouseId().equals(schedule.getWarehouseId())) throw new AccessDeniedException("Supervisor belongs to another warehouse");
+        if (request.pickupScheduledAt() != null && AppTime.toBusinessDate(request.pickupScheduledAt()).isBefore(AppTime.today()))
+            throw new com.nexus.nexus_server.common.exception.BadRequestException("Pickup date cannot be in the past");
         // A schedule can hold several orders: give this order its own one before changing it.
         boolean changed = !request.supervisorId().equals(schedule.getSupervisorId())
                 || !request.pickupScheduledAt().toLocalDate().equals(schedule.getScheduledDate());
@@ -129,6 +132,7 @@ public class WarehouseAllocationQueryService {
     public WarehouseAllocationDetailResponse preparation(UUID allocationId, WarehousePreparationRequest request, CustomUserDetails user) {
         DispatchAllocation allocation = findOwned(allocationId, user);
         requireAssignedSupervisor(allocation, user);
+        requireOpen(allocation);
         allocation.setVehicleArrived(request.vehicleArrived());
         allocation.setParkingArea(request.parkingArea().trim());
         boolean supervisor = user.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_WAREHOUSE_SUPERVISOR"));
@@ -141,6 +145,7 @@ public class WarehouseAllocationQueryService {
     public WarehouseAllocationDetailResponse loaded(UUID allocationId, WarehouseLoadedQuantitiesRequest request, CustomUserDetails user) {
         DispatchAllocation allocation = findOwned(allocationId, user);
         requireAssignedSupervisor(allocation, user);
+        requireOpen(allocation);
         List<DispatchAllocationItem> items = itemRepository.findByDispatchAllocationId(allocationId);
         Set<UUID> ids = items.stream().map(DispatchAllocationItem::getAllocationItemId).collect(Collectors.toSet());
         for (Map.Entry<UUID,Integer> entry : request.quantities().entrySet()) {
@@ -184,6 +189,12 @@ public class WarehouseAllocationQueryService {
         return toResponse(a);
     }
 
+
+    private void requireOpen(DispatchAllocation allocation) {
+        String status = String.valueOf(allocation.getStatus());
+        if (Set.of("PICKED_UP", "DELIVERED", "REJECTED", "CANCELLED").contains(status))
+            throw new com.nexus.nexus_server.common.exception.ConflictException("Allocation is " + status + " and can no longer be changed");
+    }
 
     private void requireAssignedSupervisor(DispatchAllocation allocation, CustomUserDetails user) {
         boolean supervisor = user.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_WAREHOUSE_SUPERVISOR"));
