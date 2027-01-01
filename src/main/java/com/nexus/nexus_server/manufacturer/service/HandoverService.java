@@ -99,6 +99,33 @@ public class HandoverService {
 
         SapReport report = requireSameReport(orders);
 
+        // Lock every order belonging to this SAP report.
+        List<AgencyOrder> reportOrders =
+                agencyOrderRepository.findByReportIdForUpdate(
+                        report.getReportId()
+                );
+
+        // Every CONFIRMED order for this report must be included.
+        Set<UUID> requestedOrderIds = orders.stream()
+                .map(AgencyOrder::getOrderId)
+                .collect(java.util.stream.Collectors.toSet());
+
+        Set<UUID> confirmedOrderIds = reportOrders.stream()
+                .filter(order ->
+                        AgencyOrderStatus.CONFIRMED.name().equals(
+                                order.getStatus()
+                        )
+                )
+                .map(AgencyOrder::getOrderId)
+                .collect(java.util.stream.Collectors.toSet());
+
+        if (!requestedOrderIds.equals(confirmedOrderIds)) {
+            throw new ConflictException(
+                    "All CONFIRMED orders belonging to this SAP report "
+                            + "must be included in one handover"
+            );
+        }
+
         if (warehouseHandoverRepository.existsBySapReport_ReportId(
                 report.getReportId()
         )) {
@@ -133,6 +160,7 @@ public class HandoverService {
         // One total per product, in the same lock order as report allocation.
         Map<UUID, Integer> quantityByProduct =
                 new TreeMap<>(Comparator.comparing(UUID::toString));
+
         allocatedItems.forEach(orderItem -> quantityByProduct.merge(
                 orderItem.getProduct().getProductId(),
                 orderItem.getManufacturerAllocatedQty(),
@@ -162,7 +190,7 @@ public class HandoverService {
 
         deductStock(handover, quantityByProduct, inventories, user.getUserId());
 
-        // Mark the selected agency orders as handed over.
+        // Mark all confirmed report orders as handed over.
         orders.forEach(order ->
                 order.setStatus(AgencyOrderStatus.HANDED_OVER.name())
         );
@@ -303,10 +331,18 @@ public class HandoverService {
     ) {
         quantityByProduct.forEach((productId, quantity) -> {
             ManufacturerInventory inventory = inventories.get(productId);
-            inventory.setQuantityOnHand(inventory.getQuantityOnHand() - quantity);
-            inventory.setQuantityReserved(inventory.getQuantityReserved() - quantity);
 
-            ManufacturerStockMovement movement = new ManufacturerStockMovement();
+            inventory.setQuantityOnHand(
+                    inventory.getQuantityOnHand() - quantity
+            );
+
+            inventory.setQuantityReserved(
+                    inventory.getQuantityReserved() - quantity
+            );
+
+            ManufacturerStockMovement movement =
+                    new ManufacturerStockMovement();
+
             movement.setInventory(inventory);
             movement.setPerformedBy(performedBy);
             movement.setMovementType(MOVEMENT_STOCK_OUT);
@@ -317,6 +353,7 @@ public class HandoverService {
                     "Handed over to warehouse, reference "
                             + handover.getHandoverReference()
             );
+
             movementRepository.save(movement);
         });
 

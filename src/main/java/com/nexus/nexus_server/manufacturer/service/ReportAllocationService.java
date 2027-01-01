@@ -1,3 +1,4 @@
+
 package com.nexus.nexus_server.manufacturer.service;
 
 import com.nexus.nexus_server.manufacturer.dto.response.ReportAllocationPreviewResponse;
@@ -57,11 +58,6 @@ public class ReportAllocationService {
         this.manufacturingAdminRepository = manufacturingAdminRepository;
     }
 
-    /**
-     * Read-only allocation preview.
-     *
-     * Does not update inventory or agency order items.
-     */
     @Transactional(readOnly = true)
     public ReportAllocationPreviewResponse preview(
             UUID reportId,
@@ -75,12 +71,6 @@ public class ReportAllocationService {
         return buildPreview(reportId, orders, false);
     }
 
-    /**
-     * Confirms the report-wide allocation.
-     *
-     * All inventory reservations and item updates happen in one transaction.
-     * If any operation fails, the transaction rolls back.
-     */
     @Transactional
     public ReportAllocationPreviewResponse confirm(
             UUID reportId,
@@ -124,12 +114,6 @@ public class ReportAllocationService {
             );
         }
 
-        boolean hasAllocated = items.stream().anyMatch(
-                item -> ALLOCATED.equals(
-                        item.getManufacturerAllocationStatus()
-                )
-        );
-
         boolean hasPending = items.stream().anyMatch(
                 item -> PENDING.equals(
                         item.getManufacturerAllocationStatus()
@@ -137,7 +121,7 @@ public class ReportAllocationService {
         );
 
         // Already completed: return existing allocation without reserving again.
-        if (hasAllocated && !hasPending) {
+        if (!hasPending) {
             Map<UUID, ManufacturerInventory> inventories =
                     loadInventories(items);
 
@@ -146,15 +130,6 @@ public class ReportAllocationService {
                     items,
                     inventories,
                     true
-            );
-        }
-
-        // Never recalculate a report with a mixture of old and new allocations.
-        if (hasAllocated && hasPending) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "This report contains previously allocated items and pending items. "
-                            + "Refresh the report and resolve its allocation state before continuing."
             );
         }
 
@@ -182,15 +157,24 @@ public class ReportAllocationService {
             );
         }
 
-        // Allocating zero would mark items ALLOCATED and block any later allocation.
-        if (proposedByItem.values().stream().allMatch(qty -> qty == 0)) {
+        // Check whether this attempt can allocate any pending quantity.
+        boolean hasNewAllocation = items.stream()
+                .filter(item -> PENDING.equals(
+                        item.getManufacturerAllocationStatus()
+                ))
+                .anyMatch(item -> proposedByItem.getOrDefault(
+                        item.getOrderItemId(),
+                        0
+                ) > 0);
+
+        if (!hasNewAllocation) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "No stock is available for this report. Add stock first."
+                    "No additional stock is available for pending items. Add stock first."
             );
         }
 
-        // Save all pending item allocations and stock reservations.
+        // Save pending item allocations and stock reservations.
         for (AgencyOrderItem item : items) {
 
             String status = item.getManufacturerAllocationStatus();
@@ -200,7 +184,7 @@ public class ReportAllocationService {
                 continue;
             }
 
-            // Do not change items that are not pending.
+            // Previously allocated items must never be reserved again.
             if (!PENDING.equals(status)) {
                 continue;
             }
@@ -210,10 +194,9 @@ public class ReportAllocationService {
                     0
             );
 
-            item.setManufacturerAllocatedQty(allocatedQty);
-            item.setManufacturerAllocationStatus(ALLOCATED);
-
+            // Keep zero-quantity items pending so they can be retried.
             if (allocatedQty <= 0) {
+                item.setManufacturerAllocatedQty(0);
                 continue;
             }
 
@@ -229,6 +212,9 @@ public class ReportAllocationService {
                                 + productId
                 );
             }
+
+            item.setManufacturerAllocatedQty(allocatedQty);
+            item.setManufacturerAllocationStatus(ALLOCATED);
 
             int currentReserved = inventory.getQuantityReserved() == null
                     ? 0
@@ -246,9 +232,7 @@ public class ReportAllocationService {
             movement.setPerformedBy(performedBy);
             movement.setMovementType(MOVEMENT_RESERVATION);
             movement.setQuantity(allocatedQty);
-            movement.setReferenceType(
-                    REFERENCE_AGENCY_ORDER_ITEM
-            );
+            movement.setReferenceType(REFERENCE_AGENCY_ORDER_ITEM);
             movement.setReferenceId(item.getOrderItemId());
             movement.setNote(
                     "Report-wide proportional allocation for SAP report "
@@ -259,9 +243,12 @@ public class ReportAllocationService {
         }
 
         agencyOrderItemRepository.saveAll(items);
+
         // Products without an inventory record are held as null values.
         inventoryRepository.saveAll(
-                inventories.values().stream().filter(Objects::nonNull).toList()
+                inventories.values().stream()
+                        .filter(Objects::nonNull)
+                        .toList()
         );
 
         // Return the persisted allocation result.
@@ -273,9 +260,6 @@ public class ReportAllocationService {
         );
     }
 
-    /**
-     * Validate that the authenticated user is a Manufacturing Admin.
-     */
     private void validateAdmin(UUID performedBy) {
 
         if (performedBy == null
@@ -288,9 +272,6 @@ public class ReportAllocationService {
         }
     }
 
-    /**
-     * Builds the preview using current database information.
-     */
     private ReportAllocationPreviewResponse buildPreview(
             UUID reportId,
             List<AgencyOrder> orders,
@@ -330,10 +311,6 @@ public class ReportAllocationService {
         );
     }
 
-    /**
-     * Loads inventory records without locking them.
-     * Used by the read-only preview.
-     */
     private Map<UUID, ManufacturerInventory> loadInventories(
             List<AgencyOrderItem> items
     ) {
@@ -357,9 +334,6 @@ public class ReportAllocationService {
         return result;
     }
 
-    /**
-     * Locks all inventory records in stable order.
-     */
     private Map<UUID, ManufacturerInventory> lockInventories(
             List<AgencyOrderItem> items
     ) {
@@ -383,9 +357,6 @@ public class ReportAllocationService {
         return result;
     }
 
-    /**
-     * Calculates the allocation result for every product and order item.
-     */
     private ReportAllocationPreviewResponse calculatePreview(
             UUID reportId,
             List<AgencyOrderItem> items,
@@ -480,7 +451,6 @@ public class ReportAllocationService {
                     totalPending
             );
 
-            // Allocate the available stock proportionally.
             distributeProportionally(
                     productItems,
                     allocatedForPending,
@@ -490,7 +460,6 @@ public class ReportAllocationService {
             int proposedTotal =
                     existingAllocated + allocatedForPending;
 
-            // Percentage is based on all non-rejected requested quantities.
             double percentage = totalRequested == 0
                     ? 100.0
                     : Math.min(
@@ -545,14 +514,6 @@ public class ReportAllocationService {
         );
     }
 
-    /**
-     * Largest-remainder proportional allocation.
-     *
-     * 1. Calculate each agency's proportional share.
-     * 2. Round each share down.
-     * 3. Distribute remaining units by largest fractional remainder.
-     * 4. Never allocate more than requested or available stock.
-     */
     private void distributeProportionally(
             List<AgencyOrderItem> items,
             int availableToAllocate,
@@ -603,20 +564,11 @@ public class ReportAllocationService {
 
             long remainder = numerator % totalDemand;
 
-            floorShare = Math.min(
-                    floorShare,
-                    requested
-            );
+            floorShare = Math.min(floorShare, requested);
 
-            result.put(
-                    item.getOrderItemId(),
-                    floorShare
-            );
+            result.put(item.getOrderItemId(), floorShare);
 
-            remainders.put(
-                    item.getOrderItemId(),
-                    remainder
-            );
+            remainders.put(item.getOrderItemId(), remainder);
 
             floorTotal += floorShare;
         }
@@ -656,11 +608,7 @@ public class ReportAllocationService {
                     : item.getRequestedQty();
 
             if (current < requested) {
-                result.put(
-                        item.getOrderItemId(),
-                        current + 1
-                );
-
+                result.put(item.getOrderItemId(), current + 1);
                 remaining--;
             }
         }

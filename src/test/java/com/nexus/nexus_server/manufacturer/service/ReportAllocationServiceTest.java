@@ -1,3 +1,4 @@
+
 package com.nexus.nexus_server.manufacturer.service;
 
 import com.nexus.nexus_server.manufacturer.dto.response.ReportAllocationPreviewResponse;
@@ -42,13 +43,23 @@ class ReportAllocationServiceTest {
     private static final UUID ADMIN_ID = UUID.randomUUID();
     private static final UUID REPORT_ID = UUID.randomUUID();
 
-    @Mock private AgencyOrderRepository agencyOrderRepository;
-    @Mock private AgencyOrderItemRepository agencyOrderItemRepository;
-    @Mock private ManufacturerInventoryRepository inventoryRepository;
-    @Mock private ManufacturerStockMovementRepository movementRepository;
-    @Mock private ManufacturingAdminRepository manufacturingAdminRepository;
+    @Mock
+    private AgencyOrderRepository agencyOrderRepository;
 
-    @InjectMocks private ReportAllocationService service;
+    @Mock
+    private AgencyOrderItemRepository agencyOrderItemRepository;
+
+    @Mock
+    private ManufacturerInventoryRepository inventoryRepository;
+
+    @Mock
+    private ManufacturerStockMovementRepository movementRepository;
+
+    @Mock
+    private ManufacturingAdminRepository manufacturingAdminRepository;
+
+    @InjectMocks
+    private ReportAllocationService service;
 
     private final Product product = product();
 
@@ -56,10 +67,12 @@ class ReportAllocationServiceTest {
     void confirm_shortStock_splitsProportionallyAcrossOrders() {
         AgencyOrderItem first = item(1, product, 60);
         AgencyOrderItem second = item(2, product, 40);
+
         givenReport(first, second);
         ManufacturerInventory inventory = givenInventory(product, 50, 0);
 
-        ReportAllocationPreviewResponse response = service.confirm(REPORT_ID, ADMIN_ID);
+        ReportAllocationPreviewResponse response =
+                service.confirm(REPORT_ID, ADMIN_ID);
 
         assertTrue(response.alreadyConfirmed());
         assertEquals(30, first.getManufacturerAllocatedQty());
@@ -74,6 +87,7 @@ class ReportAllocationServiceTest {
         AgencyOrderItem first = item(1, product, 10);
         AgencyOrderItem second = item(2, product, 10);
         AgencyOrderItem third = item(3, product, 15);
+
         givenReport(first, second, third);
         givenInventory(product, 10, 0);
 
@@ -88,16 +102,23 @@ class ReportAllocationServiceTest {
     @Test
     void confirm_noFreeStock_throwsConflictAndChangesNothing() {
         AgencyOrderItem item = item(1, product, 10);
+
         givenReport(item);
         ManufacturerInventory inventory = givenInventory(product, 5, 5);
 
-        ResponseStatusException error = assertThrows(ResponseStatusException.class,
-                () -> service.confirm(REPORT_ID, ADMIN_ID));
+        ResponseStatusException error = assertThrows(
+                ResponseStatusException.class,
+                () -> service.confirm(REPORT_ID, ADMIN_ID)
+        );
 
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
-        assertEquals("No stock is available for this report. Add stock first.", error.getReason());
+        assertEquals(
+                "No additional stock is available for pending items. Add stock first.",
+                error.getReason()
+        );
         assertEquals("PENDING", item.getManufacturerAllocationStatus());
         assertEquals(5, inventory.getQuantityReserved());
+
         verify(movementRepository, never()).save(any());
         verify(inventoryRepository, never()).saveAll(any());
         verify(agencyOrderItemRepository, never()).saveAll(any());
@@ -106,58 +127,89 @@ class ReportAllocationServiceTest {
     @Test
     void confirm_productWithoutInventory_allocatesZeroAndSavesNoNull() {
         Product missing = product();
+
         AgencyOrderItem stocked = item(1, product, 10);
         AgencyOrderItem unstocked = item(2, missing, 10);
+
         givenReport(stocked, unstocked);
         ManufacturerInventory inventory = givenInventory(product, 10, 0);
+
         doReturn(Optional.empty())
-                .when(inventoryRepository).findByProductIdForUpdate(missing.getProductId());
+                .when(inventoryRepository)
+                .findByProductIdForUpdate(missing.getProductId());
 
         service.confirm(REPORT_ID, ADMIN_ID);
 
         assertEquals(10, stocked.getManufacturerAllocatedQty());
         assertEquals(0, unstocked.getManufacturerAllocatedQty());
+
         verify(inventoryRepository).saveAll(List.of(inventory));
     }
 
     @Test
     void confirm_alreadyAllocated_doesNotReserveAgain() {
         AgencyOrderItem item = item(1, product, 10);
+
         item.setManufacturerAllocationStatus("ALLOCATED");
         item.setManufacturerAllocatedQty(8);
+
         givenReport(item);
+
         ManufacturerInventory inventory = inventory(product, 20, 8);
+
         when(inventoryRepository.findByProduct_ProductId(product.getProductId()))
                 .thenReturn(Optional.of(inventory));
 
-        ReportAllocationPreviewResponse response = service.confirm(REPORT_ID, ADMIN_ID);
+        ReportAllocationPreviewResponse response =
+                service.confirm(REPORT_ID, ADMIN_ID);
 
         assertTrue(response.alreadyConfirmed());
         assertEquals(8, response.items().get(0).proposedAllocatedQty());
         assertEquals(8, inventory.getQuantityReserved());
+
         verify(movementRepository, never()).save(any());
         verify(inventoryRepository, never()).saveAll(any());
     }
 
     @Test
-    void confirm_partiallyAllocated_throwsConflictBeforeTouchingStock() {
+    void confirm_partiallyAllocated_retriesPendingItemsWithoutReservingAgain() {
         AgencyOrderItem done = item(1, product, 10);
+
         done.setManufacturerAllocationStatus("ALLOCATED");
         done.setManufacturerAllocatedQty(10);
-        givenReport(done, item(2, product, 10));
 
-        ResponseStatusException error = assertThrows(ResponseStatusException.class,
-                () -> service.confirm(REPORT_ID, ADMIN_ID));
+        AgencyOrderItem pending = item(2, product, 10);
 
-        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
-        verify(inventoryRepository, never()).findByProductIdForUpdate(any());
-        verify(movementRepository, never()).save(any());
+        givenReport(done, pending);
+
+        ManufacturerInventory inventory = givenInventory(product, 20, 10);
+
+        ReportAllocationPreviewResponse response =
+                service.confirm(REPORT_ID, ADMIN_ID);
+
+        assertTrue(response.alreadyConfirmed());
+
+        // Previously allocated item must remain unchanged.
+        assertEquals(10, done.getManufacturerAllocatedQty());
+        assertEquals("ALLOCATED", done.getManufacturerAllocationStatus());
+
+        // Pending item should receive the newly available stock.
+        assertEquals(10, pending.getManufacturerAllocatedQty());
+        assertEquals("ALLOCATED", pending.getManufacturerAllocationStatus());
+
+        // Previously reserved stock must not be reserved again.
+        assertEquals(20, inventory.getQuantityReserved());
+
+        // Only the newly allocated item gets a reservation movement.
+        verify(movementRepository, times(1)).save(any());
+        verify(agencyOrderItemRepository).saveAll(anyList());
     }
 
     @Test
     void confirm_recordsOneReservationPerAllocatedItem() {
         AgencyOrderItem first = item(1, product, 6);
         AgencyOrderItem second = item(2, product, 4);
+
         givenReport(first, second);
         ManufacturerInventory inventory = givenInventory(product, 100, 0);
 
@@ -165,14 +217,18 @@ class ReportAllocationServiceTest {
 
         ArgumentCaptor<ManufacturerStockMovement> captor =
                 ArgumentCaptor.forClass(ManufacturerStockMovement.class);
+
         verify(movementRepository, times(2)).save(captor.capture());
+
         ManufacturerStockMovement movement = captor.getAllValues().get(0);
+
         assertEquals("RESERVATION", movement.getMovementType());
         assertEquals("AGENCY_ORDER_ITEM", movement.getReferenceType());
         assertEquals(first.getOrderItemId(), movement.getReferenceId());
         assertEquals(6, movement.getQuantity());
         assertEquals(ADMIN_ID, movement.getPerformedBy());
         assertEquals(inventory, movement.getInventory());
+
         verify(agencyOrderItemRepository).saveAll(anyList());
     }
 
@@ -180,22 +236,40 @@ class ReportAllocationServiceTest {
 
     private void givenReport(AgencyOrderItem... items) {
         List<AgencyOrder> orders = new ArrayList<>();
+
         for (AgencyOrderItem item : items) {
             orders.add(item.getAgencyOrder());
         }
-        when(manufacturingAdminRepository.existsById(ADMIN_ID)).thenReturn(true);
-        when(agencyOrderRepository.findByReportIdForUpdate(REPORT_ID)).thenReturn(orders);
-        when(agencyOrderItemRepository.findByOrderIdsForUpdate(any())).thenReturn(List.of(items));
+
+        when(manufacturingAdminRepository.existsById(ADMIN_ID))
+                .thenReturn(true);
+
+        when(agencyOrderRepository.findByReportIdForUpdate(REPORT_ID))
+                .thenReturn(orders);
+
+        when(agencyOrderItemRepository.findByOrderIdsForUpdate(any()))
+                .thenReturn(List.of(items));
     }
 
-    private ManufacturerInventory givenInventory(Product product, int onHand, int reserved) {
+    private ManufacturerInventory givenInventory(
+            Product product,
+            int onHand,
+            int reserved
+    ) {
         ManufacturerInventory inventory = inventory(product, onHand, reserved);
+
         doReturn(Optional.of(inventory))
-                .when(inventoryRepository).findByProductIdForUpdate(product.getProductId());
+                .when(inventoryRepository)
+                .findByProductIdForUpdate(product.getProductId());
+
         return inventory;
     }
 
-    private static ManufacturerInventory inventory(Product product, int onHand, int reserved) {
+    private static ManufacturerInventory inventory(
+            Product product,
+            int onHand,
+            int reserved
+    ) {
         ManufacturerInventory inventory = new ManufacturerInventory();
         inventory.setProduct(product);
         inventory.setQuantityOnHand(onHand);
@@ -209,16 +283,22 @@ class ReportAllocationServiceTest {
         return product;
     }
 
-    // Each item belongs to its own agency order; fixed IDs make tie-breaks repeatable.
-    private static AgencyOrderItem item(int number, Product product, int requested) {
+    // Each item belongs to its own agency order.
+    private static AgencyOrderItem item(
+            int number,
+            Product product,
+            int requested
+    ) {
         AgencyOrder order = new AgencyOrder();
         order.setOrderId(UUID.randomUUID());
         order.setStatus("CONFIRMED");
+
         AgencyOrderItem item = new AgencyOrderItem();
         item.setOrderItemId(new UUID(0, number));
         item.setAgencyOrder(order);
         item.setProduct(product);
         item.setRequestedQty(requested);
+
         return item;
     }
 }
